@@ -340,17 +340,21 @@ export default function Admin() {
     try { sessionStorage.setItem('fyc-admin', on ? '1' : '0'); } catch { /* session only */ }
     setAuthed(on);
   };
-  if (!authed) return (
-    <>
-      <PageHead title={t('অ্যাডমিন প্যানেল', 'Admin Panel')} sub={t('আয়োজকদের জন্য', 'For organisers')} />
-      <div className="wrap section narrow">
-        <div className="card pad stack">
-          <p>{t('এটি ডেমো প্রবেশ। এতে কোনো পাসওয়ার্ড নিরাপত্তা নেই। লাইভ করার আগে Firebase Authentication যুক্ত করুন।', 'This is demo access with no password protection. Add Firebase Authentication before going live.')}</p>
-          <div><button className="btn lg" onClick={() => login(true)}>{t('ডেমো অ্যাডমিন হিসেবে প্রবেশ', 'Enter as demo admin')}</button></div>
+  if (!authed) {
+    const localPreview = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    return (
+      <>
+        <PageHead title={t('অ্যাডমিন প্যানেল', 'Admin Panel')} sub={t('শুধু অনুমোদিত আয়োজকদের জন্য', 'For authorised organisers')} />
+        <div className="wrap section narrow">
+          <div className="card pad stack">
+            <p>{t('নিরাপত্তার কারণে প্রকাশিত ওয়েবসাইটে অ্যাডমিন ড্যাশবোর্ড বন্ধ রাখা হয়েছে। বর্তমানে ডেটা শুধু এই ব্রাউজারে থাকে; কোনো লগইন নিরাপত্তা বা কেন্দ্রীয় ডেটাবেস নেই। Firebase/Supabase Authentication ও Database যুক্ত করে সার্ভার-সাইড অনুমতি চালু না করা পর্যন্ত এখানে বাস্তব শিক্ষার্থী/পেমেন্টের তথ্য নেবেন না।', 'The admin dashboard is disabled on the public website for safety. Data currently lives only in this browser; there is no real login security or shared database. Do not collect real student or payment data until server-side authentication and a shared database are implemented.')}</p>
+            {localPreview && <button className="btn lg" onClick={() => login(true)}>{t('লোকাল ডেমো অ্যাডমিন খুলুন', 'Open local demo admin')}</button>}
+            <p className="muted">{t('এটি একটি প্রোটোটাইপ—প্রকাশের আগে প্রকৃত ডেটাবেস, অনুমতি, ব্যাকআপ ও গোপনীয়তা ব্যবস্থা প্রয়োজন।', 'This is a prototype. A real database, access control, backups and privacy controls are required before operational use.')}</p>
+          </div>
         </div>
-      </div>
-    </>
-  );
+      </>
+    );
+  }
   return (
     <>
       <PageHead title={t('অ্যাডমিন প্যানেল', 'Admin Panel')} sub={t('তথ্য শুধু এই ব্রাউজারে সংরক্ষিত হয়।', 'Data is stored in this browser only.')}>
