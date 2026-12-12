@@ -333,7 +333,7 @@ function Content() {
 
 export default function Admin() {
   const { t } = useApp();
-  const [authed, setAuthed] = useState(() => { try { return sessionStorage.getItem('fyc-admin') === '1'; } catch { return false; } });
+  const [authed, setAuthed] = useState(() => { const localPreview = location.hostname === 'localhost' || location.hostname === '127.0.0.1'; if (!localPreview) return false; try { return sessionStorage.getItem('fyc-admin') === '1'; } catch { return false; } });
   const [tab, setTab] = useState<Tab>('overview');
   const [reset, setReset] = useState(false);
   const login = (on: boolean) => {
