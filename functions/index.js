@@ -249,6 +249,9 @@ exports.submitExam = onCall({ region: REGION }, async (request) => {
     throw new HttpsError('deadline-exceeded', 'The exam time has expired.');
   }
   const questions = contentSnap.data().questions || [];
+  if (answers.length !== questions.length || answers.some((answer, index) => !Number.isInteger(Number(answer)) || Number(answer) < -1 || Number(answer) >= (questions[index]?.options?.length || 0))) {
+    throw new HttpsError('invalid-argument', 'One or more answers are invalid.');
+  }
   let correct = 0;
   questions.forEach((question, index) => {
     if (Number(answers[index]) === Number(question.answer)) correct += 1;
