@@ -145,3 +145,44 @@ input,select,textarea{background:#fff;color:#17243b;border-color:#dce3ed}
 .answer-option{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:8px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 .answer-option:has(input:checked){border-color:var(--brand);background:var(--soft)}
 .answer-option input{width:auto;accent-color:var(--brand)}
+
+/* FYC institutional design system — midnight navy and restrained violet */
+:root{--bg:#080d1d;--card:#101a32;--fg:#edf1ff;--muted:#a6b2cc;--line:#293653;--brand:#7867f5;--brand-fg:#fff;--soft:#1a2345;--accent:#b8a7ff;--accent-soft:#241d48;--danger:#ff7f91;--danger-soft:#3b1e34;--blue:#8e9cff;--blue-soft:#182345;--hero:#0b1230;--hero-fg:#f4f5ff;--shadow:0 18px 48px rgba(0,0,0,.24);color-scheme:dark}
+body{background:radial-gradient(ellipse at 85% 0%,#17143a 0,transparent 36%),#080d1d;color:#edf1ff}
+header.top{background:rgba(8,13,29,.94);border-bottom:1px solid #293653;box-shadow:0 8px 30px #03071355;backdrop-filter:blur(18px)}
+.logo,.logo strong{color:#f0efff}.logo small{color:#9da9c7}.logo-mark{background:linear-gradient(135deg,#7867f5,#b6a2ff);color:white}
+.top nav a{color:#c4cce0}.top nav a:hover,.top nav a[aria-current]{background:#211d49;color:#c7bcff}
+.lang{background:#121c35;border-color:#34415f}.lang button{color:#b9c4dc}.lang button.on{background:#7867f5;color:white}
+.burger{background:#121c35;color:#e8eaff;border-color:#35415e}
+.card,.list,.table-wrap,.ticket,.mock-card,.event,.spotlight,.community-intro,.exam-banner,.quiz-bar,.question,.option,.ph,.feature-tile{background:linear-gradient(160deg,#121e39,#0e1830);color:#edf1ff;border-color:#2b3a5e;box-shadow:0 14px 36px #02061155}
+.card{border:1px solid #2a395d;border-radius:18px}
+.muted,.feature-tile small{color:#a6b2cc}
+.btn{background:linear-gradient(135deg,#6655e8,#8b70ff);color:white;border:1px solid #9c8bff;box-shadow:0 8px 24px #4e3bd533}
+.btn.alt,.btn.ghost{background:#151f3b;color:#d9dcff;border-color:#3c4770;box-shadow:none}
+.btn.danger{background:#55253b;border-color:#a44a70}
+input,select,textarea{background:#0b1429;color:#f1f3ff;border-color:#344365}
+input:focus,select:focus,textarea:focus{outline:2px solid #8a78ff;border-color:#8a78ff}
+.hero{background:linear-gradient(140deg,#0b1530,#12123a 65%,#21164b);color:#f4f5ff;border-bottom:1px solid #30315c}
+.hero p,.hero-trust span{color:#c0c9e2}.hero .eyebrow,.initiative-kicker{color:#b7aaff}
+.hero-visual{background:radial-gradient(circle at 50% 40%,#322a72,#121d3b 72%);border:1px solid #48427e}
+.hero-visual-mark{color:#e5e0ff}.hero-floating{background:#172344;color:#f2efff;border:1px solid #514c83}
+.hero-location{color:#aeb9d4}
+.initiative-hero{background:radial-gradient(ellipse at 78% 22%,#493c92 0%,#20245b 32%,#09142d 78%);border-color:#484078}
+.initiative-hero h1{color:#fff}.initiative-hero p{color:#d7dcf3}.initiative-label{color:#d4c9ff}
+.initiative-ghost{background:#ffffff0c!important;border-color:#b9adff80!important;color:#f4f1ff!important}
+.feature-tile{background:linear-gradient(145deg,#151f3d,#10172d);color:#f0efff;border-color:#34416a}
+.feature-tile i{color:#b5a6ff}.feature-tile:hover{border-color:#9a88ff;box-shadow:0 18px 42px #4c3da333}
+.community-intro{background:linear-gradient(135deg,#151d42,#2b2059);color:#f1efff;border:1px solid #4b4379}
+.community-intro p{color:#c7cce2}.community-intro .eyebrow{color:#c1b5ff}
+footer{background:#070b18;color:#c7cde0;border-top:1px solid #293653}
+footer .logo{color:#f0efff}footer .foot a{color:#b9adff}footer .copy{border-color:#293653;color:#8e9bb8}
+.mobile-dock{background:rgba(12,17,38,.96);border-color:#50458c;box-shadow:0 14px 42px #0009}
+.mobile-dock a{color:#aeb7d2}.mobile-dock a.active{color:#fff}.mobile-dock a.active .dock-icon{background:#6554d8;color:#fff;box-shadow:0 6px 20px #6554d877}
+.pill-open,.pill-results,.pill-gold{background:#24234d;color:#c9c1ff}.pill-upcoming{background:#29203f;color:#dfbfff}.pill-closed{background:#292f45;color:#b5bfd5}
+.notice-ok{background:#142b31;color:#a9ead1;border-color:#286353}.notice-warn{background:#302844;color:#e4d2ff;border-color:#59447f}
+.stats>div{background:#121e39;border:1px solid #2b3a5e;border-radius:15px}
+.exam-runner{border-color:#5e55a6}.question-block{border-color:#344365}.answer-option:has(input:checked){border-color:#9a88ff;background:#211d49}
+.success-orbit{background:#241d49;border-color:#8d7cff;color:#d9d0ff;box-shadow:0 0 0 12px #241d4966}
+.steps span{border-color:#344365;color:#aeb9d4}.steps span.active{background:#282153;border-color:#8b7aff;color:#e4dfff}
+.scroll-reveal{will-change:transform,opacity}
+@media(prefers-reduced-motion:reduce){.scroll-reveal{opacity:1;transform:none}}
