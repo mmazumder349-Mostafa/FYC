@@ -295,8 +295,27 @@ function load(): Database {
   if (cache) return cache;
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) cache = { ...seed(), ...(JSON.parse(raw) as Partial<Database>) };
-  } catch { /* storage blocked or corrupt: fall back to sample data */ }
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<Database> | null;
+      const defaults = seed();
+      // A damaged or older browser record must not replace required arrays with null/objects.
+      cache = {
+        ...defaults,
+        exams: Array.isArray(saved?.exams) ? saved.exams : defaults.exams,
+        registrations: Array.isArray(saved?.registrations) ? saved.registrations : defaults.registrations,
+        notices: Array.isArray(saved?.notices) ? saved.notices : defaults.notices,
+        bank: Array.isArray(saved?.bank) ? saved.bank : defaults.bank,
+        seats: Array.isArray(saved?.seats) ? saved.seats : defaults.seats,
+        events: Array.isArray(saved?.events) ? saved.events : defaults.events,
+        gallery: Array.isArray(saved?.gallery) ? saved.gallery : defaults.gallery,
+        scores: Array.isArray(saved?.scores) ? saved.scores : defaults.scores,
+        rsvps: Array.isArray(saved?.rsvps) ? saved.rsvps : defaults.rsvps,
+      };
+    }
+  } catch {
+    // Storage may be blocked or contain invalid JSON; keep the app usable with sample data.
+    cache = null;
+  }
   return (cache ??= seed());
 }
 
@@ -313,7 +332,11 @@ function commit(patch: Partial<Database>) {
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
-export const rollNumber = (roll: string) => Number(roll.split('-').pop());
+export const rollNumber = (roll: string) => {
+  const match = /(?:^|-)(\\d+)$/.exec(String(roll ?? '').trim());
+  const value = match ? Number(match[1]) : NaN;
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+};
 
 /** Accepts "FYC-2026-1001", "fyc 1001", "১০০১" and so on. */
 export function normalizeRoll(input: string): string {
@@ -359,7 +382,7 @@ export const dataService = {
     const list = load().registrations;
     const dup = list.find((r) => r.examId === input.examId && r.mobile === input.mobile && r.nameEn.toLowerCase() === input.nameEn.toLowerCase());
     if (dup) return dup;
-    const next = Math.max(1000, ...list.map((r) => rollNumber(r.roll))) + 1;
+    const next = list.reduce((max, r) => Math.max(max, rollNumber(r.roll)), 1000) + 1;
     const reg: Registration = { ...input, roll: `FYC-2026-${next}`, verified: false, marks: null, createdAt: new Date().toISOString().slice(0, 10), source: 'online' };
     commit({ registrations: [...list, reg] });
     return reg;
@@ -371,6 +394,30 @@ export const dataService = {
   },
   updateRegistration(roll: string, patch: Partial<Registration>) {
     commit({ registrations: load().registrations.map((r) => (r.roll === roll ? { ...r, ...patch, roll: r.roll } : r)) });
+  },
+  /** Validate and persist a marks import in one write, so a failure cannot leave a half-imported file. */
+  updateMarks(updates: { roll: string; marks: number }[], examId: string, totalMarks: number) {
+    if (!updates.length || !Number.isFinite(totalMarks) || totalMarks <= 0) {
+      throw new Error('No valid marks were supplied.');
+    }
+    const registrations = load().registrations;
+    const seen = new Set<string>();
+    const marksByRoll = new Map<string, number>();
+    for (const item of updates) {
+      if (seen.has(item.roll)) throw new Error('Duplicate roll number in marks import.');
+      const student = registrations.find((r) => r.roll === item.roll && r.examId === examId);
+      if (!student || !student.verified) throw new Error('Student not found or registration is not verified.');
+      if (!Number.isFinite(item.marks) || item.marks < 0 || item.marks > totalMarks) {
+        throw new Error('Marks are outside the allowed range.');
+      }
+      seen.add(item.roll);
+      marksByRoll.set(item.roll, item.marks);
+    }
+    commit({
+      registrations: registrations.map((r) =>
+        marksByRoll.has(r.roll) && r.examId === examId ? { ...r, marks: marksByRoll.get(r.roll)! } : r
+      ),
+    });
   },
   deleteRegistration(roll: string) { commit({ registrations: load().registrations.filter((r) => r.roll !== roll) }); },
 
@@ -402,11 +449,14 @@ export const dataService = {
   /** Ranks are within the same exam and class category. Ties share a rank. */
   result(roll: string): Result | null {
     const reg = load().registrations.find((r) => r.roll === normalizeRoll(roll));
-    if (!reg || !reg.verified || reg.marks === null) return null;
+    if (!reg || !reg.verified || reg.marks === null || !Number.isFinite(reg.marks)) return null;
     const ex = this.exam(reg.examId);
-    if (!ex || !ex.published) return null;
+    if (!ex || !ex.published || !Number.isFinite(ex.totalMarks) || ex.totalMarks <= 0 || reg.marks < 0 || reg.marks > ex.totalMarks) return null;
     const cat = categoryOf(reg.cls).id;
-    const peers = load().registrations.filter((r) => r.examId === reg.examId && r.verified && r.marks !== null && categoryOf(r.cls).id === cat);
+    const peers = load().registrations.filter((r) =>
+      r.examId === reg.examId && r.verified && r.marks !== null && Number.isFinite(r.marks) &&
+      r.marks >= 0 && r.marks <= ex.totalMarks && categoryOf(r.cls).id === cat
+    );
     const rank = (set: Registration[]) => 1 + set.filter((r) => r.marks! > reg.marks!).length;
     const percent = Math.round((reg.marks / ex.totalMarks) * 100);
     return {
