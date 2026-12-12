@@ -7,7 +7,7 @@
     "build": "tsc && vite build",
     "build:single": "tsc && vite build --mode single",
     "preview": "vite preview",
-    "deploy:firebase": "npm run build && npx firebase-tools deploy --project fycfeni-98f8d --only hosting,firestore,storage,functions"
+    "deploy:firebase": "npx firebase-tools deploy --project fycfeni-98f8d --only firestore:rules,firestore:indexes,storage,functions"
   },
   "keywords": [],
   "author": "",
