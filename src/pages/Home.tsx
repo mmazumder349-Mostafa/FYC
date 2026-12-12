@@ -49,6 +49,7 @@ export default function Home() {
   return (
     <>
       <section className="hero">
+        <div className="wrap"><div className="notice-warn" role="note">{t('গুরুত্বপূর্ণ: এখানে দেখানো পরীক্ষা, তারিখ, ফি ও শিক্ষার্থী-সংক্রান্ত তথ্য নমুনা/ডেমো। FYC-এর আনুষ্ঠানিক ঘোষণা ছাড়া এগুলোকে চূড়ান্ত ধরে নেবেন না।', 'Important: exams, dates, fees and student records shown here are sample/demo content. Do not treat them as official without confirmation from FYC.')}</div></div>
         <div className="wrap hero-grid">
           <div>
             <span className="eyebrow">{t('ফেনী ইয়ুথ ক্লাব', 'Feni Youth Club')}</span>
