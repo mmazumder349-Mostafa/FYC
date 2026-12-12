@@ -121,7 +121,7 @@ export function parseCsv(input: string): string[][] {
 
 /* ------------------------------ PNG rendering ----------------------------- */
 
-const FONT = '"Inter", "Kalpurush", sans-serif';
+const FONT = '"Georgia", "Kalpurush", serif';
 const INK = '#10231c', GREEN = '#0b6b50', MUTED = '#5a6b64', GOLD = '#a87912';
 
 function canvas(w: number, h: number) {
