@@ -7,7 +7,7 @@ async function main() {
   const adminId = process.argv[2] || process.env.ADMIN_LOGIN_ID || '4405430';
   const password = process.env.ADMIN_PASSWORD;
 
-  if (!/^\\d{5,12}$/.test(adminId)) {
+  if (!/^\d{5,12}$/.test(adminId)) {
     throw new Error('ADMIN_LOGIN_ID must contain 5–12 digits.');
   }
   if (!password || password.length < 12) {
