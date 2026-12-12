@@ -1,4 +1,4 @@
-name: Firebase Deploy and Admin Provision
+name: Firebase Hosting and Backend Deploy
 on:
   push:
     branches: [main]
@@ -29,15 +29,15 @@ jobs:
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "deploy_ready=false" >> "$GITHUB_OUTPUT"
             if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-              echo "::error::Missing FIREBASE_SERVICE_ACCOUNT repository secret. Add it before running a manual Firebase deployment."
+              echo "::error::Missing FIREBASE_SERVICE_ACCOUNT repository secret."
               exit 1
             fi
-            echo "::notice::Firebase deployment skipped: FIREBASE_SERVICE_ACCOUNT is not configured yet."
+            echo "::notice::Firebase deployment skipped: FIREBASE_SERVICE_ACCOUNT is not configured."
             exit 0
           fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.provision_admin }}" = "true" ] && [ -z "$ADMIN_PASSWORD" ]; then
             echo "deploy_ready=false" >> "$GITHUB_OUTPUT"
-            echo "::error::Missing ADMIN_PASSWORD repository secret. Admin was not provisioned."
+            echo "::error::Missing ADMIN_PASSWORD repository secret."
             exit 1
           fi
           echo "deploy_ready=true" >> "$GITHUB_OUTPUT"
@@ -56,16 +56,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend for Firebase Hosting
+        run: npm run build
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
-      - name: Deploy Firestore rules, indexes, Storage rules and Cloud Functions
+      - name: Deploy Firebase Hosting and backend services
         run: |
           npm install --global firebase-tools
-          firebase deploy --project fycfeni-98f8d --only firestore:rules,firestore:indexes,storage,functions --non-interactive
+          firebase deploy --project fycfeni-98f8d --only hosting,firestore:rules,firestore:indexes,storage,functions --non-interactive
 
       - name: Provision administrator account
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.provision_admin }}
