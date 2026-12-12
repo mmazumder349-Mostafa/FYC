@@ -218,7 +218,6 @@ function Marks() {
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNow(Date.now());
-      dataService.publishDueExams();
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
