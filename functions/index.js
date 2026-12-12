@@ -64,7 +64,8 @@ exports.submitApplication = onCall({ region: REGION, enforceAppCheck: false }, a
     const now = new Date().toISOString().slice(0, 10);
     if (exam.active !== true || now > exam.regDeadline) throw new HttpsError('failed-precondition', 'Registration is closed.');
     if (cls < Number(exam.classMin) || cls > Number(exam.classMax)) throw new HttpsError('permission-denied', 'This exam is not available for your current class.');
-    if (regSnap.exists || paymentSnap.exists) throw new HttpsError('already-exists', 'You have already applied for this exam.');
+    const retryRejected = regSnap.exists && paymentSnap.exists && paymentSnap.data().status === 'rejected';
+    if ((regSnap.exists || paymentSnap.exists) && !retryRejected) throw new HttpsError('already-exists', 'You have already applied for this exam.');
     if (txnSnap.exists) throw new HttpsError('already-exists', 'This transaction ID has already been submitted.');
     if (userSnap.exists && userSnap.data().mobile !== mobile) throw new HttpsError('failed-precondition', 'This account is already linked to another mobile number.');
 
@@ -73,28 +74,41 @@ exports.submitApplication = onCall({ region: REGION, enforceAppCheck: false }, a
     const receiverNumber = settings[provider];
     if (!validMobile(String(receiverNumber || ''))) throw new HttpsError('failed-precondition', 'The selected payment method is not configured yet.');
     const year = /^20\d{2}/.exec(String(exam.examDate || ''))?.[0] || String(new Date().getFullYear());
-    const counterRef = db.collection('counters').doc(`roll_${year}`);
-    const counterSnap = await tx.get(counterRef);
-    const sequence = Number(counterSnap.exists ? counterSnap.data().value : 1000) + 1;
-    const roll = `FYC-${year}-${sequence}`;
+    let roll;
+    if (retryRejected) {
+      roll = paymentSnap.data().roll;
+    } else {
+      const counterRef = db.collection('counters').doc(`roll_${year}`);
+      const counterSnap = await tx.get(counterRef);
+      const sequence = Number(counterSnap.exists ? counterSnap.data().value : 1000) + 1;
+      roll = `FYC-${year}-${sequence}`;
+      tx.set(counterRef, { value: sequence, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
     const fee = Number(exam.fee);
     if (!Number.isFinite(fee) || fee < 0) throw new HttpsError('failed-precondition', 'Invalid exam fee.');
 
-    tx.set(counterRef, { value: sequence, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     tx.set(userRef, {
       uid, name, mobile, currentClass: cls, school, upazila,
       createdAt: userSnap.exists ? userSnap.data().createdAt : FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
-    tx.create(regRef, {
+    const registrationData = {
       uid, examId, roll, name, currentClass: cls, school, upazila, mobile,
-      status: 'payment_pending', createdAt: FieldValue.serverTimestamp(),
-    });
-    tx.create(paymentRef, {
+      status: 'payment_pending', paymentApproved: false, updatedAt: FieldValue.serverTimestamp(),
+    };
+    const paymentData = {
       uid, examId, registrationId: regRef.id, roll, studentName: name, currentClass: cls,
       fee, provider, receiverNumber, payerName, senderMobile, transactionId,
       status: 'pending', createdAt: FieldValue.serverTimestamp(),
-    });
+      reviewedBy: FieldValue.delete(), reviewedAt: FieldValue.delete(), reviewNote: FieldValue.delete(),
+    };
+    if (retryRejected) {
+      tx.update(regRef, registrationData);
+      tx.update(paymentRef, paymentData);
+    } else {
+      tx.create(regRef, { ...registrationData, createdAt: FieldValue.serverTimestamp() });
+      tx.create(paymentRef, paymentData);
+    }
     tx.create(txnRef, { uid, paymentId: paymentRef.id, createdAt: FieldValue.serverTimestamp() });
     return { roll, paymentId: paymentRef.id, fee, status: 'pending' };
   });
