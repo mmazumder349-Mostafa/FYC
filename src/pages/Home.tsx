@@ -20,7 +20,7 @@ function NextInitiative(){
  const [event,setEvent]=useState<any>(null);
  useEffect(()=>{
   if(!db)return;
-  return onSnapshot(query(collection(db,'events'),where('flagship','==',true),where('active','==',true),limit(1)),snap=>setEvent(snap.empty?null:{id:snap.docs[0].id,...snap.docs[0].data()}));
+  return onSnapshot(query(collection(db,'events'),where('flagship','==',true),limit(1)),snap=>setEvent(snap.empty?null:{id:snap.docs[0].id,...snap.docs[0].data()}));
  },[]);
  const title=event?.title?.bn||event?.title?.en||'পরবর্তী উদ্যোগ শীঘ্রই ঘোষণা করা হবে';
  const description=event?.overview?.bn||event?.overview?.en||'Feni Youth Club-এর পরবর্তী অলিম্পিয়াড, বৃত্তি পরীক্ষা ও সামাজিক কার্যক্রমের আপডেট এখানে প্রকাশ করা হবে।';
