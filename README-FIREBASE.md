@@ -3,9 +3,10 @@
 Configured Firebase project: `fycfeni-98f8d`.
 
 ## Web app configuration
-The repository includes the Firebase Web configuration as client-side defaults and in `.env.example`. These values are public client configuration, not service-account credentials. They can also be overridden in Vercel Project Settings → Environment Variables:
 
-- `VITE_FIREBASE_API_KEY` — copy the Web API key from Firebase Console; do not paste service-account credentials here.
+The Firebase Web configuration is included as a client-side default in `src/firebase.ts`. These values identify the Firebase web app; they are not Admin SDK credentials. They may also be overridden with Vercel environment variables:
+
+- `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_AUTH_DOMAIN=fycfeni-98f8d.firebaseapp.com`
 - `VITE_FIREBASE_PROJECT_ID=fycfeni-98f8d`
 - `VITE_FIREBASE_STORAGE_BUCKET=fycfeni-98f8d.firebasestorage.app`
@@ -13,39 +14,62 @@ The repository includes the Firebase Web configuration as client-side defaults a
 - `VITE_FIREBASE_APP_ID=1:197328119691:web:4d870b792772dce10b318e`
 - `VITE_FIREBASE_MEASUREMENT_ID=G-70CJ27ES89`
 
-Then redeploy the Vercel project.
+The Firebase Authentication Email/Password provider must be enabled. Students sign in using their Bangladeshi mobile number mapped internally to `mobile@students.fyc.invalid`.
 
-## Firebase services
-1. Enable Authentication → Email/Password. Phone Auth can be enabled separately if OTP login is added later.
-2. Create Cloud Firestore and enable Storage.
-3. Install Firebase CLI and deploy rules/functions: `firebase deploy --only firestore:rules,storage,functions`.
-4. Set admin custom claims only from a trusted Admin SDK environment. Never put service-account credentials in the browser or repository.
+## Provision the first Admin account
 
-## Firestore collections
-- `users/{uid}` stores a student's profile and current class.
-- `exams/{examId}` stores public exam metadata and eligible class range.
-- `examContents/{examId}` stores question content; direct client reads are denied.
-- `registrations/{examId_uid}` stores one application per student per exam.
-- `paymentRequests/{examId_uid}` stores the manual payment claim and admin review status.
-- `paymentTransactions/{sha256}` reserves each transaction ID so it cannot be reused.
-- `examAccess/{examId_uid}` is created only after admin approval.
-- `examAttempts/{examId_uid}` stores the server-timed attempt and server-graded result.
-- `counters/roll_YYYY` allocates year-wide unique roll numbers using a Firestore transaction.
-- `settings/payments` contains the public bKash/Nagad receiving numbers.
+The hidden staff portal is routed at `#staff-portal`; it is intentionally omitted from public navigation. The default Admin login ID is `4405430`. The Admin password must never be committed to this public repository or embedded in browser JavaScript.
 
-The scheduled result publisher processes approved registrations in pages of 300. Public result records remain Admin-only until a safe result lookup endpoint is added.
+The provisioning script creates (or updates) the Firebase Authentication account and assigns the `admin: true` custom claim in one operation. Run it once from a trusted computer with Node.js, Firebase CLI / Google Cloud CLI and project Owner or Firebase Authentication Admin permissions:
 
-## Important status and limitations
-The student application/login flow, payment review queue, admin-created exam catalogue, paid exam access, timed online attempt and homepage featured initiative now use Firebase. The older local demo data service still powers some legacy content such as notices, gallery, mock practice and older admin tools. Public result lookup and seat-plan lookup remain disabled on production until their Firestore migrations and privacy checks are complete. Do not collect real applications until Firestore rules and Cloud Functions have been deployed and the first admin custom claim plus receiving numbers have been configured. Scheduled Functions and callable Functions may require the Blaze billing plan. Analytics is not enabled.
+```bash
+cd functions
+npm ci
+gcloud auth application-default login
+export GOOGLE_CLOUD_PROJECT=fycfeni-98f8d
+export ADMIN_LOGIN_ID=4405430
+read -s ADMIN_PASSWORD
+export ADMIN_PASSWORD
+npm run set-admin
+unset ADMIN_PASSWORD
+```
 
-## Student accounts, payments and capacity
-- Students use their mobile number as the login ID with a password. The client maps this login ID to a Firebase Email/Password identity (`mobile@students.fyc.invalid`); this flow does not use SMS OTP or email-based password reset. Account recovery must be handled by an admin until a verified recovery channel is added.
-- A student application creates a user profile, one registration per exam, and a payment request. A Firestore transaction allocates a year-wide unique roll number and reserves the transaction ID, so the app never scans all 5,000–10,000 applicants to assign rolls.
-- Admin approval is performed by a callable Cloud Function. Only then is an `examAccess` record granted. `getMyExam` checks both payment approval and the student's saved class before returning question content.
-- bKash and Nagad receiving numbers remain blank until an admin sets them. The system records a manual payment claim; it does not automatically verify a bank transaction or collect money.
-- Create the first admin account in Firebase Authentication (Email/Password), copy its Auth UID, then run `gcloud auth application-default login`, then `cd functions && npm install && GOOGLE_CLOUD_PROJECT=fycfeni-98f8d npm run set-admin -- YOUR_AUTH_UID` in a trusted environment. The script uses Application Default Credentials. Never add service-account JSON to GitHub. The script preserves existing custom claims and adds `admin: true`.
-- The admin panel can create exams with class ranges, fees, deadlines and question JSON, review pending payments, set receiving numbers, and publish the next homepage initiative.
-- Firestore rules deny direct client writes to registrations, payments, access grants and exam content. These operations go through callable Functions.
+Use a new, unique password of at least 12 characters. The script does not print or store the password in Git. It creates `4405430@admins.fyc.invalid` if it does not exist, updates the password if it does, and sets the Admin custom claim. After provisioning, sign in at `https://fycfeni.vercel.app/#staff-portal` using the numeric Admin ID and the password entered locally.
 
-## Deploy
-Run `firebase deploy --only firestore:rules,functions` after reviewing the rules and confirming the Firebase project. Cloud Functions and scheduled publishing may require the Blaze billing plan. The supplied public Firebase Web config is already included as a client fallback; restrict the API key to Firebase APIs and keep all Admin SDK credentials private.
+Never add service-account JSON, Admin passwords, or other credentials to GitHub, Vercel client-side variables, or the browser bundle.
+
+## Deploy Firebase backend
+
+From the repository root, authenticate the Firebase CLI with an account authorized for project `fycfeni-98f8d`, then run:
+
+```bash
+firebase use fycfeni-98f8d
+firebase deploy --only firestore:rules,firestore:indexes,storage,functions
+```
+
+The Cloud Functions and scheduled result publisher can require the Firebase Blaze billing plan and enabled billing. Review Firebase usage and billing before enabling production traffic. The root script `npm run deploy:firebase` also builds the web app and deploys Firebase Hosting; it is not required when Vercel is the web host.
+
+## Firestore collections and workflows
+
+- `users/{uid}`: private student profile.
+- `exams/{examId}`: public metadata and eligible class range.
+- `examContents/{examId}`: private question bank; direct client reads are denied.
+- `registrations/{examId_uid}`: one application per student per exam.
+- `paymentRequests/{examId_uid}`: manual bKash/Nagad payment claim and review status.
+- `paymentTransactions/{sha256}`: prevents reuse of a transaction ID.
+- `examAccess/{examId_uid}`: created only after Admin approval.
+- `examAttempts/{examId_uid}`: server-timed attempt and server-graded result.
+- `counters/roll_YYYY`: transactionally allocates unique annual roll numbers.
+- `settings/payments`: public receiving numbers, writable only by Admin.
+- `publicResults/{registrationId}`: result records published by the scheduled publisher.
+- `publicMeritLists/{examId_class}`: class-wise top-N merit list, with N controlled by Admin.
+
+Admin can create exams with class range, fee, deadlines, publish time, duration, MCQ JSON and merit-list selection count; review payment requests; configure bKash/Nagad receiver numbers; and set the homepage featured initiative. Students can apply, log in with their mobile ID/password, view payment status and access an exam only after approval.
+
+The scheduled publisher checks every five minutes (Asia/Dhaka), processes registrations in bounded pages, publishes individual results and creates a separate class-wise merit list containing only the Admin-selected top N eligible candidates. The Results page supports individual roll lookup and printable class merit lists.
+
+## Payment and operational notes
+
+Payments are manually verified by an Admin against the bKash/Nagad transaction details; this is not an automatic payment gateway. Do not accept real applications until Authentication, Firestore Rules, indexes and Functions are deployed, the Admin account is provisioned, and receiving numbers are configured in the Admin portal.
+
+The system uses paginated queries and transaction-based roll allocation, but 5,000–10,000 yearly applicants have not been load-tested. Run a controlled pilot before a large public launch. Password recovery is not yet self-service; account recovery must be handled securely by an Admin until a verified recovery channel is added.
