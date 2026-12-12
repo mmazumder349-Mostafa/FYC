@@ -17,6 +17,7 @@ function EventCard({ ev, expanded }: { ev: EventItem; expanded: boolean }) {
   const [f, setF] = useState({ name: '', mobile: '', upazila: '' });
   const [error, setError] = useState('');
   const past = ev.date < today();
+  const localPreview = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const mobile = normalizeMobile(f.mobile);
@@ -33,6 +34,7 @@ function EventCard({ ev, expanded }: { ev: EventItem; expanded: boolean }) {
       {!!ev.highlights.length && <ul className="checks">{ev.highlights.map((h) => <li key={h.en}>{l(h)}</li>)}</ul>}
       {done ? <p className="notice-ok" role="status">{t('আপনার অংশগ্রহণ নথিভুক্ত হয়েছে।', 'Your attendance is recorded.')}</p>
         : !past && !open ? <button className="btn" onClick={() => setOpen(true)}>{t('অংশ নিতে নিবন্ধন', 'Register to attend')}</button>
+        : !past && !localPreview ? <p className="notice-warn">{t('অনলাইন RSVP এই ডেমো সংস্করণে চালু নেই। FYC-এর আনুষ্ঠানিক যোগাযোগমাধ্যমে নিশ্চিত করুন।', 'Online RSVP is unavailable in this demo. Please confirm through FYC’s official contact channels.')}</p>
         : !past && (
           <form className="form" onSubmit={submit}>
             <Field label={t('নাম', 'Name')}><input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
