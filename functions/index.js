@@ -237,7 +237,7 @@ exports.submitExam = onCall({ region: REGION }, async (request) => {
   const [attemptSnap, accessSnap, contentSnap, examSnap] = await Promise.all([
     attemptRef.get(), accessRef.get(), contentRef.get(), db.collection('exams').doc(examId).get(),
   ]);
-  if (!attemptSnap.exists || attemptSnap.data().status !== 'started' || !accessSnap.exists || !contentSnap.exists || !examSnap.exists) {
+  if (!attemptSnap.exists || attemptSnap.data().status !== 'started' || !accessSnap.exists || accessSnap.data().active !== true || !contentSnap.exists || !examSnap.exists) {
     throw new HttpsError('failed-precondition', 'No active exam attempt was found.');
   }
   const attempt = attemptSnap.data();
