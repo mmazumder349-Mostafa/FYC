@@ -1,6 +1,6 @@
 # Feni Youth Club — Firebase Portal
 
-FYC is a Firebase-backed React portal. Vercel builds and deploys the website; Firebase provides the backend services: Authentication, Cloud Firestore, Cloud Storage and Cloud Functions. There is no seeded/sample student, exam, result, payment, notice, gallery or event data and no browser-local application database.
+FYC is a Firebase-backed React portal. Vercel builds and deploys the website; Firebase provides the backend services: Authentication, Cloud Firestore, Cloud Storage and Cloud Functions. There is no seeded/sample student, exam, result, payment, notice, gallery or event data. Browser localStorage/sessionStorage are not used for persistent application data.
 
 ## Firebase project
 - Project ID: `fycfeni-98f8d`
