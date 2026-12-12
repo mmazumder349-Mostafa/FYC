@@ -79,7 +79,7 @@ export function resizeImage(file: File, max = 320): Promise<string> {
 
 /** Parse standard CSV (quoted commas, escaped quotes, CRLF and quoted newlines). */
 export function parseCsv(input: string): string[][] {
-  const source = input.replace(/^\\uFEFF/, '');
+  const source = input.replace(/^\uFEFF/, '');
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -103,18 +103,18 @@ export function parseCsv(input: string): string[][] {
     }
     if (afterQuote) {
       if (char === ',') pushField();
-      else if (char === '\\n' || char === '\\r') {
-        if (char === '\\r' && source[i + 1] === '\\n') i++;
+      else if (char === '\n' || char === '\r') {
+        if (char === '\r' && source[i + 1] === '\n') i++;
         pushRow();
-      } else if (!/\\s/.test(char)) {
+      } else if (!/\s/.test(char)) {
         throw new Error('Malformed CSV: unexpected character after a quoted field.');
       }
       continue;
     }
     if (char === '"' && field.trim() === '') { field = ''; quoted = true; }
     else if (char === ',') pushField();
-    else if (char === '\\n' || char === '\\r') {
-      if (char === '\\r' && source[i + 1] === '\\n') i++;
+    else if (char === '\n' || char === '\r') {
+      if (char === '\r' && source[i + 1] === '\n') i++;
       pushRow();
     } else field += char;
   }
