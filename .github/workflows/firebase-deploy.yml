@@ -27,6 +27,20 @@ jobs:
         with:
           node-version: 20
 
+      - name: Verify deployment credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Missing FIREBASE_SERVICE_ACCOUNT repository secret. Firebase was not deployed."
+            exit 1
+          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.provision_admin }}" = "true" ] && [ -z "$ADMIN_PASSWORD" ]; then
+            echo "::error::Missing ADMIN_PASSWORD repository secret. Admin was not provisioned."
+            exit 1
+          fi
+
       - name: Authenticate to Google Cloud
         if: ${{ env.FIREBASE_SERVICE_ACCOUNT != '' }}
         uses: google-github-actions/auth@v2
