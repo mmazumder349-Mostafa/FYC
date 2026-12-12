@@ -73,7 +73,7 @@ export default function Apply() {
         if(!auth.currentUser) await createUserWithEmailAndPassword(auth,loginId(form.mobile),form.password);
         setStep(3); return;
       }
-      if(!auth.currentUser) throw new Error('আগে লগইন সম্পন্ন করুন।');
+      if(!auth?.currentUser) throw new Error('আগে লগইন সম্পন্ন করুন।');
       if(!form.payerName.trim()||!/^01[3-9]\d{8}$/.test(cleanMobile(form.senderMobile))||!form.transactionId.trim()) throw new Error('পেমেন্টকারীর নাম, নম্বর ও Transaction ID দিন।');
       const result=await callable<{roll:string;fee:number;status:string}>('submitApplication')({
         examId:form.examId,name:form.name.trim(),currentClass:Number(form.currentClass),school:form.school.trim(),
