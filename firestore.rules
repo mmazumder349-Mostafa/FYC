@@ -41,6 +41,10 @@ service cloud.firestore {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
       allow write: if false;
     }
+    match /publicMeritLists/{listId} {
+      allow read: if resource.data.published == true;
+      allow write: if isAdmin();
+    }
     match /publicResults/{resultId} {
       allow read: if resource.data.published == true;
       allow write: if isAdmin();
