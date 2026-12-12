@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApp, useData, today } from '../lib/app';
 import { Field, PageHead, Tabs } from '../components/ui';
-import { resizeImage, saveFile, toCsv } from '../lib/files';
+import { parseCsv, resizeImage, saveFile, toCsv } from '../lib/files';
 import { NOTICE_CATEGORIES } from './Events';
 import {
   dataService, CATEGORIES, CENTERS, SUBJECTS, UPAZILAS, categoryOf, normalizeRoll, rollNumber, uid, L,
@@ -229,28 +229,48 @@ function Marks() {
   const pending = students.length - eligible.length;
   const importMarks = async (file?: File) => {
     if (!file) return;
-    const lines = (await file.text()).replace(/^\uFEFF/, '').trim().split(/\r?\n/).map(line => line.split(',').map(cell => cell.trim().replace(/^"|"$/g, '')));
-    if (lines.length < 2) { setImportMsg(t('CSV-তে কোনো নম্বরের সারি নেই।','No mark rows found in CSV.')); return; }
-    const headers = lines[0].map(x => x.toLowerCase().replace(/\s+/g, ''));
-    const ri = headers.findIndex(x => ['roll','rollnumber','রোল','রোলনম্বর'].includes(x));
-    const mi = headers.findIndex(x => ['marks','mark','নম্বর','প্রাপ্তনম্বর'].includes(x));
-    if (ri < 0 || mi < 0) { setImportMsg(t('CSV-তে Roll এবং Marks কলাম থাকতে হবে।','CSV must contain Roll and Marks columns.')); return; }
-    const updates: {roll:string;marks:number}[] = [];
-    const seen = new Set<string>();
-    for (const line of lines.slice(1)) {
-      const roll = normalizeRoll(line[ri] || '');
-      const rawMarks = line[mi] || '';
-      const marks = Number(rawMarks);
-      const student = students.find(x => x.roll === roll);
-      if (!student || rawMarks === '' || !Number.isFinite(marks) || marks < 0 || marks > exam.totalMarks || seen.has(roll)) {
-        setImportMsg(t('CSV-তে ভুল/ডুপ্লিকেট রেকর্ড আছে। কোনো নম্বর আপডেট করা হয়নি।','Invalid or duplicate CSV row. No marks were imported.'));
+    setImportMsg('');
+    try {
+      const rows = parseCsv(await file.text());
+      if (rows.length < 2) {
+        setImportMsg(t('CSV-তে কোনো নম্বরের সারি নেই।', 'No mark rows found in CSV.'));
         return;
       }
-      if (!student.verified) { setImportMsg(t(roll + ' এখনো যাচাই হয়নি। আগে নিবন্ধন যাচাই করুন।','Registration ' + roll + ' is not verified yet.')); return; }
-      seen.add(roll); updates.push({roll,marks});
+      const headers = rows[0].map((value) => value.trim().toLowerCase().replace(/\s+/g, ''));
+      const rollIndex = headers.findIndex((value) => ['roll', 'rollnumber', 'রোল', 'রোলনম্বর'].includes(value));
+      const marksIndex = headers.findIndex((value) => ['marks', 'mark', 'নম্বর', 'প্রাপ্তনম্বর'].includes(value));
+      if (rollIndex < 0 || marksIndex < 0) {
+        setImportMsg(t('CSV-তে Roll এবং Marks কলাম থাকতে হবে।', 'CSV must contain Roll and Marks columns.'));
+        return;
+      }
+
+      const updates: { roll: string; marks: number }[] = [];
+      const seen = new Set<string>();
+      for (const line of rows.slice(1)) {
+        const roll = normalizeRoll(line[rollIndex] ?? '');
+        const rawMarks = (line[marksIndex] ?? '').trim();
+        const marks = Number(rawMarks);
+        const student = students.find((item) => item.roll === roll);
+        if (!student || !rawMarks || !Number.isFinite(marks) || marks < 0 || marks > exam.totalMarks || seen.has(roll)) {
+          setImportMsg(t('CSV-তে ভুল/ডুপ্লিকেট রেকর্ড আছে। কোনো নম্বর আপডেট করা হয়নি।', 'Invalid or duplicate CSV row. No marks were imported.'));
+          return;
+        }
+        if (!student.verified) {
+          setImportMsg(t(roll + ' এখনো যাচাই হয়নি। আগে নিবন্ধন যাচাই করুন।', 'Registration ' + roll + ' is not verified yet.'));
+          return;
+        }
+        seen.add(roll);
+        updates.push({ roll, marks });
+      }
+      if (!updates.length) {
+        setImportMsg(t('CSV-তে কোনো বৈধ নম্বরের সারি নেই।', 'The CSV contains no valid marks rows.'));
+        return;
+      }
+      dataService.updateMarks(updates, exam.id, exam.totalMarks);
+      setImportMsg(t(updates.length + ' জনের নম্বর সফলভাবে আপডেট হয়েছে।', 'Imported marks for ' + updates.length + ' students.'));
+    } catch {
+      setImportMsg(t('CSV ফাইল পড়া যায়নি বা এর গঠন সঠিক নয়। কোনো নম্বর আপডেট করা হয়নি।', 'Could not read the CSV or its format is invalid. No marks were updated.'));
     }
-    updates.forEach(x => dataService.updateRegistration(x.roll,{marks:x.marks}));
-    setImportMsg(t(updates.length + ' জনের নম্বর সফলভাবে আপডেট হয়েছে।','Imported marks for ' + updates.length + ' students.'));
   };
   return (
     <div className="stack">
