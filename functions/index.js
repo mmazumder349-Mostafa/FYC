@@ -39,6 +39,7 @@ exports.submitApplication = onCall({ region: REGION, enforceAppCheck: false }, a
   const upazila = cleanText(d.upazila, 60);
   const cls = Number(d.currentClass);
   const mobile = String(d.mobile || '').replace(/\D/g, '');
+  if (request.auth.token.email !== `${mobile}@students.fyc.invalid`) throw new HttpsError('permission-denied', 'Sign in with the same mobile number used as your Login ID.');
   const payerName = cleanText(d.payerName, 120);
   const provider = d.provider;
   const senderMobile = String(d.senderMobile || '').replace(/\D/g, '');
@@ -61,7 +62,7 @@ exports.submitApplication = onCall({ region: REGION, enforceAppCheck: false }, a
     ]);
     if (!examSnap.exists) throw new HttpsError('not-found', 'This exam is no longer available.');
     const exam = examSnap.data();
-    const now = new Date().toISOString().slice(0, 10);
+    const now = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
     if (exam.active !== true || now > exam.regDeadline) throw new HttpsError('failed-precondition', 'Registration is closed.');
     if (cls < Number(exam.classMin) || cls > Number(exam.classMax)) throw new HttpsError('permission-denied', 'This exam is not available for your current class.');
     const retryRejected = regSnap.exists && paymentSnap.exists && paymentSnap.data().status === 'rejected';
