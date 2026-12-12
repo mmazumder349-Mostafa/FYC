@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useApp, useData, today } from '../lib/app';
 import { Field, PageHead, Tabs } from '../components/ui';
 import { resizeImage, saveFile, toCsv } from '../lib/files';
@@ -213,6 +213,15 @@ function Marks() {
   const { t, num } = useApp();
   const data = useData();
   const [examId, setExam] = useState('scholarship-2026');
+  const [publishAt, setPublishAt] = useState('');
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+      dataService.publishDueExams();
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const exam = data.exams.find((e) => e.id === examId) ?? data.exams[0];
   const students = data.registrations.filter((r) => r.examId === exam.id);
   const entered = students.filter((r) => r.marks !== null).length;
@@ -221,9 +230,19 @@ function Marks() {
       <div className="filters">
         <ExamSelect value={exam.id} onChange={setExam} />
         <button className={`btn ${exam.published ? 'ghost' : ''}`} disabled={!exam.published && !entered} onClick={() => dataService.setPublished(exam.id, !exam.published)}>
-          {exam.published ? t('ফল অপ্রকাশিত করুন', 'Unpublish results') : t('ফল প্রকাশ করুন', 'Publish results')}
+          {exam.published ? t('ফল অপ্রকাশিত করুন', 'Unpublish results') : t('এখনই ফল প্রকাশ করুন', 'Publish now')}
         </button>
       </div>
+      {!exam.published && <div className="card pad stack">
+        <h3>{t('নির্ধারিত সময়ে ফল প্রকাশ', 'Schedule result publication')}</h3>
+        <div className="row gap">
+          <input aria-label={t('প্রকাশের তারিখ ও সময়', 'Publication date and time')} type="datetime-local" value={publishAt || (exam.publishAt ?? '')} onChange={e=>setPublishAt(e.target.value)} />
+          <button className="btn" type="button" disabled={!publishAt && !exam.publishAt} onClick={()=>{dataService.setPublishAt(exam.id,publishAt || exam.publishAt || null);setPublishAt('');}}>{t('কাউন্টডাউন সেট করুন', 'Set countdown')}</button>
+          {exam.publishAt && <button className="btn ghost" type="button" onClick={()=>dataService.setPublishAt(exam.id,null)}>{t('বাতিল', 'Cancel')}</button>}
+        </div>
+        {exam.publishAt && <p className="notice-ok">{t('ফল প্রকাশের বাকি সময়:', 'Time until results:')} <b>{Math.floor(Math.max(0,Date.parse(exam.publishAt)-now)/86400000)}d {Math.floor((Math.max(0,Date.parse(exam.publishAt)-now)%86400000)/3600000)}h {Math.floor((Math.max(0,Date.parse(exam.publishAt)-now)%3600000)/60000)}m {Math.floor((Math.max(0,Date.parse(exam.publishAt)-now)%60000)/1000)}s</b></p>}
+        <p className="muted">{t('নোট: এই প্রোটোটাইপে কাউন্টডাউন চলার সময় ব্রাউজার খোলা থাকতে হবে। কেন্দ্রীয় সার্ভার-ভিত্তিক স্বয়ংক্রিয় প্রকাশের জন্য Backend/Cron প্রয়োজন।', 'Prototype limitation: keep this browser open for the countdown. Reliable server-side release requires a backend cron job.')}</p>
+      </div>}
       <p className="muted">{t(`${num(students.length)} জনের মধ্যে ${num(entered)} জনের নম্বর দেওয়া হয়েছে · পূর্ণমান ${num(exam.totalMarks)}`, `${entered} of ${students.length} marks entered · out of ${exam.totalMarks}`)}{exam.published && ` · ${t('প্রকাশিত: পরিবর্তন সাথে সাথে দেখা যাবে', 'Published: edits show immediately')}`}</p>
       <div className="table-wrap card">
         <table>
