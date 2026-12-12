@@ -45,8 +45,8 @@ export default function Apply() {
       if(step===2) {
         if(form.password.length<8||(mode==='register'&&form.password!==form.confirm)) throw new Error('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে এবং দুটি পাসওয়ার্ড মিলতে হবে।');
         if(!auth) throw new Error('Firebase Authentication সেটআপ করা হয়নি।');
-        if(mode==='register') await createUserWithEmailAndPassword(auth,loginId(form.mobile),form.password);
-        else await signInWithEmailAndPassword(auth,loginId(form.mobile),form.password);
+        if(mode==='login') { await signInWithEmailAndPassword(auth,loginId(form.mobile),form.password); setStep(4); return; }
+        if(!auth.currentUser) await createUserWithEmailAndPassword(auth,loginId(form.mobile),form.password);
         setStep(3); return;
       }
       if(!auth.currentUser) throw new Error('আগে লগইন সম্পন্ন করুন।');
@@ -69,7 +69,7 @@ export default function Apply() {
     <PageHead title="শিক্ষার্থী নিবন্ধন ও লগইন" sub="তিন ধাপে আবেদন, অ্যাকাউন্ট এবং পেমেন্ট যাচাই।" />
     <div className="wrap section narrow">
       {success ? <div className="card pad apply-success"><div className="success-orbit">✓</div><span className="pill pill-open">আবেদন জমা হয়েছে</span><h2>আপনার আবেদন গ্রহণ করা হয়েছে!</h2><p>রোল নম্বর: <strong>{success.roll}</strong></p><p>ফি: ৳{success.fee} · পেমেন্ট: Admin approval pending</p><p>অ্যাডমিন আপনার Transaction ID যাচাই করার পর পরীক্ষাটি চালু হবে।</p><button className="btn" onClick={()=>{setSuccess(null);setStep(1);setForm(s=>({...s,transactionId:'',payerName:'',senderMobile:''}));}}>আরেকটি আবেদন</button></div>
-      : <div className="card pad stack">
+      : step===4 ? <div className="card pad stack"><div className="success-orbit">✓</div><h2>আপনি লগইন করেছেন</h2><p>আপনার আবেদন ও পেমেন্টের অবস্থা নিচে দেখুন।</p><button className="btn" onClick={()=>{setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button></div> : <div className="card pad stack">
         <div className="steps"><span className={step>=1?'active':''}>১ · ব্যক্তিগত তথ্য</span><span className={step>=2?'active':''}>২ · অ্যাকাউন্ট</span><span className={step>=3?'active':''}>৩ · পেমেন্ট</span></div>
         <div className="row between"><h2>{mode==='register'?'নতুন আবেদন':'শিক্ষার্থী লগইন'}</h2><button className="btn ghost sm" type="button" onClick={()=>{setMode(mode==='register'?'login':'register');setStep(2);setError('');}}>{mode==='register'?'আগে অ্যাকাউন্ট আছে? লগইন':'নতুন অ্যাকাউন্ট তৈরি'}</button></div>
         <form className="form" onSubmit={submit}>
