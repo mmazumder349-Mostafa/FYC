@@ -215,6 +215,7 @@ function Marks() {
   const [examId, setExam] = useState('scholarship-2026');
   const [publishAt, setPublishAt] = useState('');
   const [now, setNow] = useState(Date.now());
+  const [importMsg, setImportMsg] = useState('');
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNow(Date.now());
@@ -223,12 +224,39 @@ function Marks() {
   }, []);
   const exam = data.exams.find((e) => e.id === examId) ?? data.exams[0];
   const students = data.registrations.filter((r) => r.examId === exam.id);
-  const entered = students.filter((r) => r.marks !== null).length;
+  const eligible = students.filter((r) => r.verified);
+  const entered = eligible.filter((r) => r.marks !== null).length;
+  const pending = students.length - eligible.length;
+  const importMarks = async (file?: File) => {
+    if (!file) return;
+    const lines = (await file.text()).replace(/^\\uFEFF/, '').trim().split(/\\r?\\n/).map(line => line.split(',').map(cell => cell.trim().replace(/^"|"$/g, '')));
+    if (lines.length < 2) { setImportMsg(t('CSV-তে কোনো নম্বরের সারি নেই।','No mark rows found in CSV.')); return; }
+    const headers = lines[0].map(x => x.toLowerCase().replace(/\\s+/g, ''));
+    const ri = headers.findIndex(x => ['roll','rollnumber','রোল','রোলনম্বর'].includes(x));
+    const mi = headers.findIndex(x => ['marks','mark','নম্বর','প্রাপ্তনম্বর'].includes(x));
+    if (ri < 0 || mi < 0) { setImportMsg(t('CSV-তে Roll এবং Marks কলাম থাকতে হবে।','CSV must contain Roll and Marks columns.')); return; }
+    const updates: {roll:string;marks:number}[] = [];
+    const seen = new Set<string>();
+    for (const line of lines.slice(1)) {
+      const roll = normalizeRoll(line[ri] || '');
+      const rawMarks = line[mi] || '';
+      const marks = Number(rawMarks);
+      const student = students.find(x => x.roll === roll);
+      if (!student || rawMarks === '' || !Number.isFinite(marks) || marks < 0 || marks > exam.totalMarks || seen.has(roll)) {
+        setImportMsg(t('CSV-তে ভুল/ডুপ্লিকেট রেকর্ড আছে। কোনো নম্বর আপডেট করা হয়নি।','Invalid or duplicate CSV row. No marks were imported.'));
+        return;
+      }
+      if (!student.verified) { setImportMsg(t(roll + ' এখনো যাচাই হয়নি। আগে নিবন্ধন যাচাই করুন।','Registration ' + roll + ' is not verified yet.')); return; }
+      seen.add(roll); updates.push({roll,marks});
+    }
+    updates.forEach(x => dataService.updateRegistration(x.roll,{marks:x.marks}));
+    setImportMsg(t(updates.length + ' জনের নম্বর সফলভাবে আপডেট হয়েছে।','Imported marks for ' + updates.length + ' students.'));
+  };
   return (
     <div className="stack">
       <div className="filters">
         <ExamSelect value={exam.id} onChange={setExam} />
-        <button className={`btn ${exam.published ? 'ghost' : ''}`} disabled={!exam.published && !entered} onClick={() => dataService.setPublished(exam.id, !exam.published)}>
+        <button className={`btn ${exam.published ? 'ghost' : ''}`} disabled={!exam.published && (!eligible.length || entered !== eligible.length || pending > 0)} onClick={() => dataService.setPublished(exam.id, !exam.published)}>
           {exam.published ? t('ফল অপ্রকাশিত করুন', 'Unpublish results') : t('এখনই ফল প্রকাশ করুন', 'Publish now')}
         </button>
       </div>
@@ -240,9 +268,16 @@ function Marks() {
           {exam.publishAt && <button className="btn ghost" type="button" onClick={()=>dataService.setPublishAt(exam.id,null)}>{t('বাতিল', 'Cancel')}</button>}
         </div>
         {exam.publishAt && <p className="notice-ok">{t('ফল প্রকাশের বাকি সময়:', 'Time until results:')} <b>{Math.floor(Math.max(0,Date.parse(exam.publishAt)-now)/86400000)}d {Math.floor((Math.max(0,Date.parse(exam.publishAt)-now)%86400000)/3600000)}h {Math.floor((Math.max(0,Date.parse(exam.publishAt)-now)%3600000)/60000)}m {Math.floor((Math.max(0,Date.parse(exam.publishAt)-now)%60000)/1000)}s</b></p>}
-        <p className="muted">{t('নোট: এই প্রোটোটাইপে কাউন্টডাউন চলার সময় ব্রাউজার খোলা থাকতে হবে। কেন্দ্রীয় সার্ভার-ভিত্তিক স্বয়ংক্রিয় প্রকাশের জন্য Backend/Cron প্রয়োজন।', 'Prototype limitation: keep this browser open for the countdown. Reliable server-side release requires a backend cron job.')}</p>
-      </div>}
-      <p className="muted">{t(`${num(students.length)} জনের মধ্যে ${num(entered)} জনের নম্বর দেওয়া হয়েছে · পূর্ণমান ${num(exam.totalMarks)}`, `${entered} of ${students.length} marks entered · out of ${exam.totalMarks}`)}{exam.published && ` · ${t('প্রকাশিত: পরিবর্তন সাথে সাথে দেখা যাবে', 'Published: edits show immediately')}`}</p>
+        <div className="card pad stack">
+        <h3>{t('CSV দিয়ে একসঙ্গে নম্বর আপলোড','Bulk marks upload by CSV')}</h3>
+        <p className="muted">{t('দুটি কলাম রাখুন: Roll, Marks। টেমপ্লেট ডাউনলোড করে নম্বর পূরণ করুন। সব সারি যাচাই না হলে কোনো নম্বর আপডেট হবে না।','Use two columns: Roll, Marks. Download the template and enter scores. The whole file is validated before any score is changed.')}</p>
+        <div className="row gap">
+          <button className="btn ghost" type="button" onClick={() => saveFile('fyc-marks-template-' + exam.id + '.csv',toCsv([['Roll','Marks'],...eligible.map(r => [r.roll,''])]))}>{t('CSV টেমপ্লেট ডাউনলোড','Download CSV template')}</button>
+          <label className="btn" style={{cursor:'pointer'}}>{t('নম্বরের CSV আপলোড','Upload marks CSV')}<input hidden type="file" accept=".csv,text/csv" onChange={e => { void importMarks(e.target.files?.[0]); e.currentTarget.value=''; }} /></label>
+        </div>
+        {importMsg && <p className="notice-ok" role="status">{importMsg}</p>}
+      </div>
+      <p className="muted">{t(students.length + ' জনের মধ্যে ' + entered + ' জন যাচাইকৃত শিক্ষার্থীর নম্বর দেওয়া হয়েছে · ' + pending + ' জনের যাচাই বাকি · পূর্ণমান ' + exam.totalMarks, entered + ' verified marks entered out of ' + eligible.length + '; ' + pending + ' registrations pending verification · out of ' + exam.totalMarks)}{exam.published && ' · ' + t('প্রকাশিত: পরিবর্তন সাথে সাথে দেখা যাবে', 'Published: edits show immediately')}</p>
       <div className="table-wrap card">
         <table>
           <thead><tr><th>{t('রোল', 'Roll')}</th><th>{t('নাম', 'Name')}</th><th>{t('শ্রেণি', 'Class')}</th><th>{t('নম্বর', 'Marks')}</th></tr></thead>
@@ -250,7 +285,7 @@ function Marks() {
             {students.map((r) => (
               <tr key={r.roll}>
                 <td><b>{r.roll}</b></td><td>{t(r.nameBn, r.nameEn)}</td><td>{num(r.cls)}</td>
-                <td><input className="marks" aria-label={`Marks ${r.roll}`} type="number" min={0} max={exam.totalMarks} value={r.marks ?? ''} onChange={(e) => dataService.updateRegistration(r.roll, { marks: e.target.value === '' ? null : Math.min(exam.totalMarks, Math.max(0, Number(e.target.value))) })} /></td>
+                <td><input className="marks" aria-label={`Marks ${r.roll}`} type="number" min={0} max={exam.totalMarks} disabled={!r.verified} title={!r.verified ? t('আগে নিবন্ধন যাচাই করুন','Verify registration first') : ''} value={r.marks ?? ''} onChange={(e) => dataService.updateRegistration(r.roll, { marks: e.target.value === '' ? null : Math.min(exam.totalMarks, Math.max(0, Number(e.target.value))) })} /></td>
               </tr>
             ))}
           </tbody>
