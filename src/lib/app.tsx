@@ -40,12 +40,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!db) return;
     const sources = [
-      ['exams', 'exams', null],
+      ['exams', 'exams', query(collection(db, 'exams'), where('active', '==', true))],
       ['events', 'events', query(collection(db, 'events'), where('active', '==', true))],
       ['notices', 'notices', query(collection(db, 'notices'), where('active', '==', true))],
       ['bank', 'questionBank', query(collection(db, 'questionBank'), where('active', '==', true))],
       ['seats', 'seatPlans', query(collection(db, 'seatPlans'), where('active', '==', true))],
       ['gallery', 'gallery', query(collection(db, 'gallery'), where('active', '==', true))],
+      ['mockSets', 'mockSets', query(collection(db, 'mockSets'), where('active', '==', true))],
+      ['scores', 'scores', null],
     ] as const;
     const stops = sources.map(([key, name, q]) => onSnapshot(
       q || collection(db, name),
