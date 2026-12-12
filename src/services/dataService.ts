@@ -31,6 +31,7 @@ export interface Exam {
   rules: L[];
   includes: L[];
   published: boolean; // results are public
+  publishAt?: string | null; // scheduled release (browser demo only)
 }
 
 export interface Registration {
@@ -48,6 +49,7 @@ export interface Registration {
   verified: boolean;
   marks: number | null;
   createdAt: string;
+  source?: 'online' | 'offline' | 'sample';
 }
 
 export type NoticeCategory = 'routine' | 'seat' | 'result' | 'general';
@@ -358,7 +360,7 @@ export const dataService = {
     const dup = list.find((r) => r.examId === input.examId && r.mobile === input.mobile && r.nameEn.toLowerCase() === input.nameEn.toLowerCase());
     if (dup) return dup;
     const next = Math.max(1000, ...list.map((r) => rollNumber(r.roll))) + 1;
-    const reg: Registration = { ...input, roll: `FYC-2026-${next}`, verified: false, marks: null, createdAt: new Date().toISOString().slice(0, 10) };
+    const reg: Registration = { ...input, roll: `FYC-2026-${next}`, verified: false, marks: null, createdAt: new Date().toISOString().slice(0, 10), source: 'online' };
     commit({ registrations: [...list, reg] });
     return reg;
   },
@@ -380,7 +382,22 @@ export const dataService = {
   deleteSeat(id: string) { commit({ seats: load().seats.filter((s) => s.id !== id) }); },
 
   setPublished(examId: string, published: boolean) {
-    commit({ exams: load().exams.map((e) => (e.id === examId ? { ...e, published } : e)) });
+    commit({ exams: load().exams.map((e) => (e.id === examId ? { ...e, published, publishAt: published ? null : e.publishAt } : e)) });
+  },
+  setPublishAt(examId: string, publishAt: string | null) {
+    commit({ exams: load().exams.map((e) => (e.id === examId ? { ...e, publishAt, published: false } : e)) });
+  },
+  publishDueExams(now = Date.now()) {
+    const due = load().exams.filter((e) => !e.published && e.publishAt && Date.parse(e.publishAt) <= now);
+    if (due.length) commit({ exams: load().exams.map((e) => due.some((d) => d.id === e.id) ? { ...e, published: true, publishAt: null } : e) });
+    return due.length;
+  },
+  addManualRegistration(input: Omit<Registration, 'roll' | 'verified' | 'marks' | 'createdAt' | 'source'>): Registration {
+    const list = load().registrations;
+    const next = Math.max(1000, ...list.map((r) => rollNumber(r.roll))) + 1;
+    const reg: Registration = { ...input, roll: `FYC-2026-${next}`, verified: true, marks: null, createdAt: new Date().toISOString().slice(0, 10), source: 'offline' };
+    commit({ registrations: [...list, reg] });
+    return reg;
   },
   /** Ranks are within the same exam and class category. Ties share a rank. */
   result(roll: string): Result | null {
