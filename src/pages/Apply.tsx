@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, getDocs, onSnapshot, query, where, orderBy, limit, doc, getDoc } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, limit, doc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../firebase';
 import { Field, PageHead } from '../components/ui';
@@ -22,14 +22,14 @@ export default function Apply() {
   const [myPayments, setMyPayments] = useState<any[]>([]);
   useEffect(() => {
     if (!db) return;
-    const stop = onSnapshot(query(collection(db, 'exams'), where('active','==',true), orderBy('examDate','asc')), snap => setExams(snap.docs.map(d => ({id:d.id,...d.data()} as Exam))), e => setError(e.message));
+    const stop = onSnapshot(query(collection(db, 'exams'), where('active','==',true)), snap => setExams(snap.docs.map(d => ({id:d.id,...d.data()} as Exam))), e => setError(e.message));
     const stopSettings = onSnapshot(doc(db, 'settings', 'payments'), snap => { if(snap.exists()) setSettings({bkash:snap.data().bkash||'',nagad:snap.data().nagad||''}); });
     const stopAuth = auth ? onAuthStateChanged(auth, setUser) : () => {};
     return () => { stop(); stopSettings(); stopAuth(); };
   }, []);
   useEffect(() => {
     if (!db || !user) { setMyPayments([]); return; }
-    return onSnapshot(query(collection(db,'paymentRequests'), where('uid','==',user.uid), orderBy('createdAt','desc'), limit(20)), snap => setMyPayments(snap.docs.map(d=>({id:d.id,...d.data()}))));
+    return onSnapshot(query(collection(db,'paymentRequests'), where('uid','==',user.uid), limit(20)), snap => setMyPayments(snap.docs.map(d=>({id:d.id,...d.data()}))));
   }, [user]);
   const eligible = useMemo(()=>exams.filter(e=>Number(form.currentClass)>=e.classMin && Number(form.currentClass)<=e.classMax),[exams,form.currentClass]);
   const update = (key:string,value:string) => setForm(s=>({...s,[key]:value}));
@@ -43,13 +43,13 @@ export default function Apply() {
         setStep(2); return;
       }
       if(step===2) {
-        if(form.password.length<8||form.password!==form.confirm) throw new Error('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে এবং দুটি পাসওয়ার্ড মিলতে হবে।');
+        if(form.password.length<8||(mode==='register'&&form.password!==form.confirm)) throw new Error('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে এবং দুটি পাসওয়ার্ড মিলতে হবে।');
         if(!auth) throw new Error('Firebase Authentication সেটআপ করা হয়নি।');
         if(mode==='register') await createUserWithEmailAndPassword(auth,loginId(form.mobile),form.password);
         else await signInWithEmailAndPassword(auth,loginId(form.mobile),form.password);
         setStep(3); return;
       }
-      if(!user) throw new Error('আগে লগইন সম্পন্ন করুন।');
+      if(!auth.currentUser) throw new Error('আগে লগইন সম্পন্ন করুন।');
       if(!form.payerName.trim()||!/^01[3-9]\d{8}$/.test(cleanMobile(form.senderMobile))||!form.transactionId.trim()) throw new Error('পেমেন্টকারীর নাম, নম্বর ও Transaction ID দিন।');
       const result=await callable<{roll:string;fee:number;status:string}>('submitApplication')({
         examId:form.examId,name:form.name.trim(),currentClass:Number(form.currentClass),school:form.school.trim(),
@@ -96,10 +96,10 @@ export default function Apply() {
             <Field wide label="Transaction ID"><input required value={form.transactionId} onChange={e=>update('transactionId',e.target.value)} /></Field>
           </>}
           {error&&<p className="error wide">{error}</p>}
-          <div className="wide row gap"><button className="btn" disabled={busy}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
+          <div className="wide row gap"><button className="btn" disabled={busy}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':step===2&&mode==='login'?'লগইন করুন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
         </form>
       </div>}
-      {user&&<div className="card pad stack"><div className="row between"><h3>আমার পেমেন্টের অবস্থা</h3><button className="btn ghost sm" onClick={logout}>লগআউট</button></div>{myPayments.map(p=><div key={p.id} className="row between"><span>{p.roll} · ৳{p.fee}</span><span className={p.status==='approved'?'pill-open':'pill-upcoming'}>{p.status==='approved'?'অনুমোদিত':p.status==='rejected'?'প্রত্যাখ্যাত':'যাচাই চলছে'}</span></div>)}{!myPayments.length&&<p className="muted">এখনো কোনো আবেদন নেই।</p>}</div>}
+      {user&&<div className="card pad stack"><div className="row between"><h3>আমার পেমেন্টের অবস্থা</h3><div className="row gap"><button className="btn ghost sm" onClick={()=>{setSuccess(null);setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button><button className="btn ghost sm" onClick={logout}>লগআউট</button></div></div>{myPayments.map(p=><div key={p.id} className="row between"><span>{p.roll} · ৳{p.fee}</span><span className={p.status==='approved'?'pill-open':'pill-upcoming'}>{p.status==='approved'?'অনুমোদিত':p.status==='rejected'?'প্রত্যাখ্যাত':'যাচাই চলছে'}</span></div>)}{!myPayments.length&&<p className="muted">এখনো কোনো আবেদন নেই।</p>}</div>}
       <p className="muted">সহায়তা: official.fyc2021@gmail.com · WhatsApp +880 1328-791850</p>
     </div>
   </>;
