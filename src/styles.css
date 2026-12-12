@@ -53,3 +53,16 @@ footer .logo{color:#17315e}footer .foot a{color:#245fc9}footer .copy{border-colo
 .top nav{background:#fff}.card,.table-wrap,.list{background:#fff}
 input,select,textarea{background:#fff;color:#17233b;border-color:#dce3ed}
 .spotlight{background:#fff;color:#17233b;border-color:#e5eaf2}
+
+
+/* White surface pass */
+.hero-visual,.spotlight,.community-intro,.feature-tile,.ticket,.page-head,.exam-banner,.exam-card,.quiz-bar,.question,.option,.mock-card,.event,.gallery figure,.ph,.notice-ok,.notice-warn,.pill-open,.pill-closed,.pill-upcoming,.pill-gold,.pill-results,.tag-routine,.tag-general,.tag-seat,.tag-result,.list,.card{background-color:#fff}
+.hero-visual,.feature-tile,.community-intro,.spotlight{background:#fff}
+.exam-banner{background:#fff;color:#245fc9;border-bottom:1px solid #e5eaf2}
+.sub-math,.sub-iq,.sub-science,.sub-english,.sub-general{background:#fff;color:#245fc9}
+.level{background:#f3f6fb;color:#43536c}
+.pill-open,.tag-routine,.pill-closed,.tag-general,.pill-upcoming,.pill-gold,.tag-seat,.pill-results,.tag-result{background:#f3f6fb;color:#40536f}
+.option.picked,.option.right,.option.wrong{background:#fff}
+.notice-ok,.notice-warn{background:#fff;color:#33435e;border-color:#dfe6f1}
+.ph,.ph-1,.ph-2,.ph-3{background:#fff;color:#5d6d84;border:1px solid #e5eaf2}
+.spotlight{border-block:1px solid #e5eaf2}
