@@ -3,10 +3,14 @@ import { useApp, useData, go, statusOf, type Status } from '../lib/app';
 import { ExamCard, PageHead, StatusPill, DaysBadge, Tabs } from '../components/ui';
 import { SubjectFilter, sortExams } from './Home';
 import { SUBJECTS, type Subject } from '../services/dataService';
+import { useCloudExams } from '../lib/cloudExams';
 
 export default function Exams() {
   const { t, num } = useApp();
-  const { exams } = useData();
+  const localExams = useData().exams;
+  const cloudExams = useCloudExams();
+  const cloudIds = new Set(cloudExams.map((exam) => exam.id));
+  const exams = [...localExams.filter((exam) => !cloudIds.has(exam.id)), ...cloudExams];
   const [subject, setSubject] = useState<Subject | 'all'>('all');
   const [status, setStatus] = useState<Status | 'all'>('all');
   const [level, setLevel] = useState('all');
@@ -52,7 +56,9 @@ export default function Exams() {
 
 export function ExamDetail({ id }: { id: string }) {
   const { t, l, num, date, time } = useApp();
-  const exam = useData().exams.find((e) => e.id === id);
+  const localExams = useData().exams;
+  const cloudExams = useCloudExams();
+  const exam = cloudExams.find((e) => e.id === id) ?? localExams.find((e) => e.id === id);
   const [tab, setTab] = useState<'overview' | 'syllabus' | 'rules'>('overview');
   if (!exam) return <div className="wrap section"><p className="empty">{t('পরীক্ষাটি পাওয়া যায়নি।', 'Exam not found.')} <a href="#exams">{t('সব পরীক্ষা', 'All exams')}</a></p></div>;
   const open = statusOf(exam) === 'open';
