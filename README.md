@@ -4,10 +4,11 @@ A bilingual (Bangla/English), responsive React + TypeScript + Vite portal for Fe
 
 ## Included
 - Public home page, community/service programme areas, notices, events and gallery
-- Exam catalogue, registration/admit-card prototype, mock tests and results UI
+- Exam catalogue, registration/admit-card prototype, public seat-plan lookup, mock tests and results UI
+- Admin bulk marks CSV template/import with full-file validation and verification checks
 - Local demo organiser dashboard (public deployment is locked)
 - Admin-side manual/offline candidate entry with automatic roll assignment
-- Scheduled result-release countdown in the browser demo; it publishes when the portal remains open
+- Scheduled result-release countdown in the browser demo; it publishes only while a portal tab remains open
 - Bangla/English language switch, responsive mobile layout and installable PWA shell
 - Vercel static deployment configuration
 
