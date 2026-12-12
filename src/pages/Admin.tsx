@@ -268,7 +268,9 @@ function Marks() {
           {exam.publishAt && <button className="btn ghost" type="button" onClick={()=>dataService.setPublishAt(exam.id,null)}>{t('বাতিল', 'Cancel')}</button>}
         </div>
         {exam.publishAt && <p className="notice-ok">{t('ফল প্রকাশের বাকি সময়:', 'Time until results:')} <b>{Math.floor(Math.max(0,Date.parse(exam.publishAt)-now)/86400000)}d {Math.floor((Math.max(0,Date.parse(exam.publishAt)-now)%86400000)/3600000)}h {Math.floor((Math.max(0,Date.parse(exam.publishAt)-now)%3600000)/60000)}m {Math.floor((Math.max(0,Date.parse(exam.publishAt)-now)%60000)/1000)}s</b></p>}
-        <div className="card pad stack">
+        <p className="muted">{t('ডেমো সংস্করণে নির্ধারিত সময়ে প্রকাশের জন্য অন্তত একটি পোর্টাল ট্যাব খোলা থাকতে হবে। বাস্তব স্বয়ংক্রিয় প্রকাশের জন্য সার্ভার ও ডেটাবেস প্রয়োজন।','In this demo, keep at least one portal tab open at release time. Production publishing requires a server and shared database.')}</p>
+      </div>}
+      <div className="card pad stack">
         <h3>{t('CSV দিয়ে একসঙ্গে নম্বর আপলোড','Bulk marks upload by CSV')}</h3>
         <p className="muted">{t('দুটি কলাম রাখুন: Roll, Marks। টেমপ্লেট ডাউনলোড করে নম্বর পূরণ করুন। সব সারি যাচাই না হলে কোনো নম্বর আপডেট হবে না।','Use two columns: Roll, Marks. Download the template and enter scores. The whole file is validated before any score is changed.')}</p>
         <div className="row gap">
