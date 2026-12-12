@@ -162,7 +162,9 @@ exports.saveExam = onCall({ region: REGION }, async (request) => {
     subjects: ['general'], level: 'district', syllabus: [], rules: [], includes: [],
     durationMin: Math.min(300, Math.max(10, Number(d.durationMin) || 60)),
     totalMarks: Number(d.totalMarks) || questions.length, active: d.active !== false,
-    published: false, questionCount: questions.length, createdAt: FieldValue.serverTimestamp(),
+    published: false, publishAt: d.publishAt ? Timestamp.fromDate(new Date(d.publishAt)) : null,
+    meritListLimit: Math.min(500, Math.max(1, Number(d.meritListLimit) || 10)),
+    questionCount: questions.length, createdAt: FieldValue.serverTimestamp(),
   }, { merge: true });
   batch.set(db.collection('examContents').doc(id), { questions, updatedAt: FieldValue.serverTimestamp() });
   await batch.commit();
