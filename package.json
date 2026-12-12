@@ -6,14 +6,16 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "build:single": "tsc && vite build --mode single",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "deploy:firebase": "npm run build && npx firebase-tools deploy --project fycfeni-98f8d --only hosting,firestore,storage,functions"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "firebase": "^11.10.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.32",

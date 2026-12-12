@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp, useData, today } from '../lib/app';
 import { PageHead, Tabs } from '../components/ui';
 import { saveFile } from '../lib/files';
-import { dataService, MOCK_SETS, SUBJECTS, type MockSet, type Subject } from '../services/dataService';
+import { dataService, SUBJECTS, type MockSet, type Subject } from '../services/dataService';
 import { SubjectFilter } from './Home';
 
 function Quiz({ set, onExit }: { set: MockSet; onExit: () => void }) {
@@ -11,8 +11,6 @@ function Quiz({ set, onExit }: { set: MockSet; onExit: () => void }) {
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [left, setLeft] = useState(set.minutes * 60);
   const [done, setDone] = useState<{ score: number; seconds: number } | null>(null);
-  const [name, setName] = useState('');
-  const [saved, setSaved] = useState(false);
   const end = useRef(Date.now() + set.minutes * 60000);
   const answersRef = useRef(answers);
   answersRef.current = answers;
@@ -46,17 +44,7 @@ function Quiz({ set, onExit }: { set: MockSet; onExit: () => void }) {
         <div className="card pad">
           <h2>{t(`স্কোর: ${num(done.score)} / ${num(set.questions.length)}`, `Score: ${done.score} / ${set.questions.length}`)}</h2>
           <p className="muted">{t(`সময় লেগেছে ${num(done.seconds)} সেকেন্ড। নিচে ব্যাখ্যা দেখুন।`, `Time taken: ${done.seconds} seconds. Explanations are below.`)}</p>
-          {saved ? <p className="notice-ok">{t('তালিকায় যোগ হয়েছে।', 'Added to the top-scorer list.')}</p> : (
-            <form className="search" onSubmit={(e) => {
-              e.preventDefault();
-              if (!name.trim()) return;
-              dataService.addScore({ setId: set.id, name: name.trim().slice(0, 30), score: done.score, total: set.questions.length, seconds: done.seconds });
-              setSaved(true);
-            }}>
-              <input aria-label={t('আপনার নাম', 'Your name')} placeholder={t('আপনার নাম', 'Your name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={30} required />
-              <button className="btn">{t('স্কোর সংরক্ষণ', 'Save score')}</button>
-            </form>
-          )}
+          <p className="muted">{t('এই অনুশীলনীর ফলাফল ব্যক্তিগতভাবে দেখানো হয়েছে।','Your practice result is shown here.')}</p>
         </div>
       )}
       {set.questions.map((q, i) => (
@@ -86,10 +74,11 @@ export default function Mock() {
   const data = useData();
   const [tab, setTab] = useState<'test' | 'bank'>('test');
   const [active, setActive] = useState<MockSet | null>(null);
-  const [board, setBoard] = useState(MOCK_SETS[0].id);
+  const [board, setBoard] = useState('');
   const [subject, setSubject] = useState<Subject | 'all'>('all');
   const [openId, setOpenId] = useState('');
-  const top = dataService.topScores(board);
+  const mockSets = data.mockSets || [];
+  const top = board ? dataService.topScores(board) : [];
 
   return (
     <>
@@ -101,7 +90,7 @@ export default function Mock() {
             {tab === 'test' ? (
               <div className="detail">
                 <div className="grid two">
-                  {MOCK_SETS.map((s) => (
+                  {mockSets.map((s) => (
                     <article key={s.id} className="card pad mock-card">
                       <span className="chip">{l(SUBJECTS[s.subject])}</span>
                       <h3>{l(s.title)}</h3>
@@ -109,10 +98,11 @@ export default function Mock() {
                       <button className="btn" onClick={() => { setActive(s); window.scrollTo(0, 0); }}>{t('শুরু করুন', 'Start test')}</button>
                     </article>
                   ))}
+                  {!mockSets.length&&<p className="empty">{t('এখনো কোনো মক পরীক্ষা প্রকাশ করা হয়নি।','No practice tests have been published yet.')}</p>}
                 </div>
                 <aside className="card pad">
                   <h3>{t('সেরা স্কোরার', 'Top scorers')}</h3>
-                  <select aria-label="Test" value={board} onChange={(e) => setBoard(e.target.value)}>{MOCK_SETS.map((s) => <option key={s.id} value={s.id}>{l(s.title)}</option>)}</select>
+                  {mockSets.length>0&&<select aria-label="Test" value={board||mockSets[0].id} onChange={(e) => setBoard(e.target.value)}>{mockSets.map((s) => <option key={s.id} value={s.id}>{l(s.title)}</option>)}</select>}
                   <ol className="board">{top.map((s, i) => <li key={i}><span>{num(i + 1)}</span><strong>{s.name}</strong><em>{num(s.score)}/{num(s.total)} · {num(s.seconds)}s</em></li>)}</ol>
                   {!top.length && <p className="muted">{t('এখনো কোনো স্কোর নেই।', 'No scores yet.')}</p>}
                 </aside>

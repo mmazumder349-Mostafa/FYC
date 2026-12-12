@@ -6,7 +6,7 @@ import { SUBJECTS, type Subject } from '../services/dataService';
 
 export default function Exams() {
   const { t, num } = useApp();
-  const { exams } = useData();
+  const exams = useData().exams;
   const [subject, setSubject] = useState<Subject | 'all'>('all');
   const [status, setStatus] = useState<Status | 'all'>('all');
   const [level, setLevel] = useState('all');

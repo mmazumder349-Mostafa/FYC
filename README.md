@@ -1,46 +1,52 @@
-# Feni Youth Club (FYC) — Community & Exam Portal
+# Feni Youth Club — Firebase Portal
 
-A bilingual (Bangla/English), responsive React + TypeScript + Vite portal for Feni Youth Club.
+FYC is a Firebase-first React portal. The production client reads published records from Cloud Firestore and uses Firebase Authentication, Cloud Functions, Cloud Storage and Firebase Hosting. There is no seeded/sample student, exam, result, payment, notice, gallery or event data and no browser-local application database.
 
-## Included
-- Public home page, community/service programme areas, notices, events and gallery
-- Exam catalogue, registration/admit-card prototype, public seat-plan lookup, mock tests and results UI
-- Admin bulk marks CSV template/import with full-file validation and verification checks
-- Local demo organiser dashboard (public deployment is locked)
-- Admin-side manual/offline candidate entry with automatic roll assignment
-- Scheduled result-release countdown in the browser demo; it publishes only while a portal tab remains open
-- Bangla/English language switch, responsive mobile layout and installable PWA shell
-- Vercel static deployment configuration
+## Firebase project
+- Project ID: `fycfeni-98f8d`
+- Web configuration is in `src/firebase.ts` as public client configuration; it is not an Admin SDK key.
+- Hosting serves the Vite production build from `dist/`.
+- Firestore and Storage security rules are versioned in this repository.
 
-## Run locally
+## Local development
 ```bash
 npm install
 npm run dev
-npm run build
-npm run preview
 ```
 
-## Deploy to Vercel
-1. Import this GitHub repository in Vercel.
-2. Framework preset: **Vite**.
-3. Build command: `npm run build`.
-4. Output directory: `dist`.
-5. No environment variables are required for the public demo.
+## First-time Firebase setup
+1. In Firebase Console, enable Email/Password Authentication. Phone/SMS sign-in is not currently used by the student login form.
+2. Create the Firestore database and enable Cloud Storage.
+3. Set up Firebase Functions. Callable and scheduled functions may require the Blaze billing plan; review billing before enabling.
+4. Create an administrator using Firebase Authentication. Copy the Auth UID.
+5. From a trusted environment with Application Default Credentials, run:
+   `cd functions && npm install && npm run set-admin -- YOUR_AUTH_UID`
+   Never commit a service-account JSON file, private key, OTP or password.
+6. Sign in to the admin portal and configure bKash and Nagad receiving numbers before accepting applications.
+7. Deploy rules, functions and hosting:
+   `npm run deploy:firebase`
 
-## Production limitations — read before collecting data
-This repository is a **front-end prototype**, not an operational registration/payment system:
-- Data is stored in each visitor's own browser (`localStorage`); it is not shared with FYC organisers or other devices.
-- Offline candidates added in the admin demo are local-only. Online registrations cannot appear in the admin dashboard across devices until a shared backend is connected.
-- Scheduled result release in this prototype is browser-driven: at least one portal tab must remain open at the release time. It is not a reliable server-side scheduled job.
-- The public admin dashboard is disabled. Local demo access is available only on localhost.
-- Do not collect real student details, photos, guardian phone numbers, payment references or fees yet.
-- Demo exams, dates, fees, centres, notices and records must be reviewed and replaced with approved FYC information.
-- Real operation requires a shared backend (e.g. Supabase/Firebase), server-side authentication and role permissions, server-side roll generation, payment verification, audit logs, backups, privacy/consent controls, secure certificate verification and a server-side scheduled job for timed publication.
-- Any payment instructions, official exam schedule, venue, result or social-welfare report must be confirmed by FYC before publication.
+## Firestore collections
+- `exams`: active public exam metadata; admin creates records and question content.
+- `examContents`: answer-key protected question bank; clients cannot read directly.
+- `users`: student profile, readable by the student and admin.
+- `registrations`: server-created student exam registration and allocated roll.
+- `paymentRequests`: payment claims, readable by the student and admin.
+- `paymentTransactions`: hashed transaction IDs prevent reuse.
+- `examAccess`: created only after admin approval.
+- `examAttempts`: server-timed attempts and server-graded results.
+- `events`, `notices`, `questionBank`, `mockSets`, `gallery`, `seatPlans`: published portal content.
+- `publicResults`: records made public only by scheduled result publication.
+- `settings/payments`: public receiving numbers configured by an admin.
+- `counters/roll_YYYY`: transactional year-wide roll allocation.
 
-## Structure
-- `src/pages/`: public pages
-- `src/services/dataService.ts`: prototype local data layer and sample content
-- `src/config.ts`: official contact details (currently placeholders)
-- `src/styles.css`: responsive design system
-- `public/`: PWA manifest, icon and service worker
+## Scale and security
+- Payment review queue is filtered to pending records and paginated in pages of 100.
+- Scheduled result publication processes candidates in bounded pages with BulkWriter.
+- Roll numbers are allocated in a Firestore transaction; transaction IDs are globally reserved by SHA-256.
+- Question answers are never sent to the browser; grading runs on Cloud Functions.
+- Firestore rules deny direct client writes to payment, registration, access, attempt and result collections.
+- Public pages show empty states until FYC administrators publish verified content.
+
+## Important
+Firebase Hosting configuration is committed, but the live deployment itself must be run from an authenticated Firebase CLI environment. Do not collect real applications until rules/functions are deployed, the first admin custom claim is set, and payment receiving numbers are configured.

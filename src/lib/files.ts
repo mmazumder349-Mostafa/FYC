@@ -38,23 +38,92 @@ export function toCsv(rows: (string | number)[][]): Blob {
 /** Downscale an uploaded photo so it fits comfortably in localStorage. */
 export function resizeImage(file: File, max = 320): Promise<string> {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = reject;
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = reject;
-      img.onload = () => {
-        const k = Math.min(1, max / Math.max(img.width, img.height));
-        const c = document.createElement('canvas');
-        c.width = Math.round(img.width * k);
-        c.height = Math.round(img.height * k);
-        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL('image/jpeg', 0.82));
+    try {
+      if (!file || !file.type.startsWith('image/')) {
+        reject(new Error('A valid image file is required.'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error ?? new Error('Could not read image file.'));
+      reader.onload = () => {
+        const source = typeof reader.result === 'string' ? reader.result : '';
+        if (!source) {
+          reject(new Error('Image file did not produce readable data.'));
+          return;
+        }
+        const img = new Image();
+        img.onerror = () => reject(new Error('Image could not be decoded.'));
+        img.onload = () => {
+          try {
+            if (!img.naturalWidth || !img.naturalHeight) throw new Error('Image has invalid dimensions.');
+            const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+            const canvasElement = document.createElement('canvas');
+            canvasElement.width = Math.max(1, Math.round(img.naturalWidth * scale));
+            canvasElement.height = Math.max(1, Math.round(img.naturalHeight * scale));
+            const context = canvasElement.getContext('2d');
+            if (!context) throw new Error('Canvas is not available in this browser.');
+            context.drawImage(img, 0, 0, canvasElement.width, canvasElement.height);
+            resolve(canvasElement.toDataURL('image/jpeg', 0.82));
+          } catch (error) {
+            reject(error);
+          }
+        };
+        img.src = source;
       };
-      img.src = reader.result as string;
-    };
-    reader.readAsDataURL(file);
+      reader.readAsDataURL(file);
+    } catch (error) {
+      reject(error);
+    }
   });
+}
+
+/** Parse standard CSV (quoted commas, escaped quotes, CRLF and quoted newlines). */
+export function parseCsv(input: string): string[][] {
+  const source = input.replace(/^\uFEFF/, '');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  let afterQuote = false;
+
+  const pushField = () => { row.push(field); field = ''; afterQuote = false; };
+  const pushRow = () => {
+    pushField();
+    if (row.some((cell) => cell.trim() !== '')) rows.push(row);
+    row = [];
+  };
+
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    if (quoted) {
+      if (char === '"' && source[i + 1] === '"') { field += '"'; i++; }
+      else if (char === '"') { quoted = false; afterQuote = true; }
+      else field += char;
+      continue;
+    }
+    if (afterQuote) {
+      if (char === ',') pushField();
+      else if (char === '\n' || char === '\r') {
+        if (char === '\r' && source[i + 1] === '\n') i++;
+        pushRow();
+      } else if (!/\s/.test(char)) {
+        throw new Error('Malformed CSV: unexpected character after a quoted field.');
+      }
+      continue;
+    }
+    if (char === '"' && field.trim() === '') { field = ''; quoted = true; }
+    else if (char === ',') pushField();
+    else if (char === '\n' || char === '\r') {
+      if (char === '\r' && source[i + 1] === '\n') i++;
+      pushRow();
+    } else field += char;
+  }
+  if (quoted) throw new Error('Malformed CSV: missing closing quote.');
+  if (field !== '' || row.length || afterQuote) {
+    pushField();
+    if (row.some((cell) => cell.trim() !== '')) rows.push(row);
+  }
+  return rows;
 }
 
 /* ------------------------------ PNG rendering ----------------------------- */
@@ -140,6 +209,6 @@ export async function certificatePng(d: CertDoc): Promise<Blob> {
     text(label, x, 952, 26, { ...mid, color: MUTED });
   }
   text(`${d.codeLabel}: ${d.code}`, W / 2, 1030, 27, { ...mid, w: 700 });
-  text(d.date, W / 2, 952, 24, { ...mid, color: MUTED });
+  text(d.date, W / 2, 1072, 24, { ...mid, color: MUTED });
   return blob();
 }

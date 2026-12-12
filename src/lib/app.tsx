@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { dataService, type Exam, type L } from '../services/dataService';
+import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
+import { db } from '../firebase';
 
 export type Lang = 'bn' | 'en';
 const bnDigits = '০১২৩৪৫৬৭৮৯';
@@ -33,8 +35,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     document.documentElement.lang = lang;
-    try { localStorage.setItem('fyc-lang', lang); } catch { /* per-viewer preference only */ }
+    try { localStorage.setItem('fyc-lang', lang); } catch { /* language preference only; no application data is stored here */ }
   }, [lang]);
+  useEffect(() => {
+    const firestore = db;
+    if (!firestore) return;
+    const sources = [
+      ['exams', 'exams', query(collection(firestore, 'exams'), where('active', '==', true))],
+      ['events', 'events', query(collection(firestore, 'events'), where('active', '==', true))],
+      ['notices', 'notices', query(collection(firestore, 'notices'), where('active', '==', true))],
+      ['bank', 'questionBank', query(collection(firestore, 'questionBank'), where('active', '==', true))],
+      ['seats', 'seatPlans', query(collection(firestore, 'seatPlans'), where('active', '==', true))],
+      ['gallery', 'gallery', query(collection(firestore, 'gallery'), where('active', '==', true))],
+      ['mockSets', 'mockSets', query(collection(firestore, 'mockSets'), where('active', '==', true))],
+      ['scores', 'scores', query(collection(firestore, 'scores'), orderBy('score', 'desc'), limit(100))],
+    ] as const;
+    const stops = sources.map(([key, name, q]) => onSnapshot(
+      q || collection(firestore, name),
+      snap => dataService.setCollection(key, snap.docs.map(d => ({ id: d.id, ...d.data() })) as never),
+      error => console.error(`FYC Firebase ${name} listener:`, error)
+    ));
+    return () => stops.forEach(stop => stop());
+  }, []);
   return <Ctx.Provider value={{ ...makeI18n(lang), setLang }}>{children}</Ctx.Provider>;
 }
 
