@@ -209,6 +209,6 @@ export async function certificatePng(d: CertDoc): Promise<Blob> {
     text(label, x, 952, 26, { ...mid, color: MUTED });
   }
   text(`${d.codeLabel}: ${d.code}`, W / 2, 1030, 27, { ...mid, w: 700 });
-  text(d.date, W / 2, 952, 24, { ...mid, color: MUTED });
+  text(d.date, W / 2, 1072, 24, { ...mid, color: MUTED });
   return blob();
 }
