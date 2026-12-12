@@ -1,0 +1,106 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'firebase/auth';
+import { collection, getDocs, onSnapshot, query, where, orderBy, limit, doc, getDoc } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { auth, db, functions } from '../firebase';
+import { Field, PageHead } from '../components/ui';
+
+type Exam = { id: string; title: { bn?: string; en?: string } | string; classMin: number; classMax: number; fee: number; examDate: string; regDeadline: string; active: boolean };
+const callable = <T,>(name: string) => httpsCallable<Record<string, unknown>, T>(functions!, name);
+const cleanMobile = (v: string) => v.replace(/\D/g, '').replace(/^88/, '');
+
+export default function Apply() {
+  const [user, setUser] = useState<any>(null);
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [settings, setSettings] = useState({ bkash: '', nagad: '' });
+  const [step, setStep] = useState(1);
+  const [mode, setMode] = useState<'register' | 'login'>('register');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState<{roll:string;fee:number;status:string}|null>(null);
+  const [form, setForm] = useState({ examId:'', name:'', currentClass:'', school:'', upazila:'', mobile:'', password:'', confirm:'', provider:'bkash', payerName:'', senderMobile:'', transactionId:'' });
+  const [myPayments, setMyPayments] = useState<any[]>([]);
+  useEffect(() => {
+    if (!db) return;
+    const stop = onSnapshot(query(collection(db, 'exams'), where('active','==',true), orderBy('examDate','asc')), snap => setExams(snap.docs.map(d => ({id:d.id,...d.data()} as Exam))), e => setError(e.message));
+    const stopSettings = onSnapshot(doc(db, 'settings', 'payments'), snap => { if(snap.exists()) setSettings({bkash:snap.data().bkash||'',nagad:snap.data().nagad||''}); });
+    const stopAuth = auth ? onAuthStateChanged(auth, setUser) : () => {};
+    return () => { stop(); stopSettings(); stopAuth(); };
+  }, []);
+  useEffect(() => {
+    if (!db || !user) { setMyPayments([]); return; }
+    return onSnapshot(query(collection(db,'paymentRequests'), where('uid','==',user.uid), orderBy('createdAt','desc'), limit(20)), snap => setMyPayments(snap.docs.map(d=>({id:d.id,...d.data()}))));
+  }, [user]);
+  const eligible = useMemo(()=>exams.filter(e=>Number(form.currentClass)>=e.classMin && Number(form.currentClass)<=e.classMax),[exams,form.currentClass]);
+  const update = (key:string,value:string) => setForm(s=>({...s,[key]:value}));
+  const loginId = (mobile:string) => `${cleanMobile(mobile)}@students.fyc.invalid`;
+  const submit = async (e:FormEvent) => {
+    e.preventDefault(); setBusy(true); setError('');
+    try {
+      if (step===1) {
+        const cls=Number(form.currentClass), mobile=cleanMobile(form.mobile);
+        if(!form.name.trim()||!form.school.trim()||!Number.isInteger(cls)||cls<3||cls>12||!/^01[3-9]\d{8}$/.test(mobile)||!form.examId) throw new Error('সব তথ্য সঠিকভাবে পূরণ করুন।');
+        setStep(2); return;
+      }
+      if(step===2) {
+        if(form.password.length<8||form.password!==form.confirm) throw new Error('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে এবং দুটি পাসওয়ার্ড মিলতে হবে।');
+        if(!auth) throw new Error('Firebase Authentication সেটআপ করা হয়নি।');
+        if(mode==='register') await createUserWithEmailAndPassword(auth,loginId(form.mobile),form.password);
+        else await signInWithEmailAndPassword(auth,loginId(form.mobile),form.password);
+        setStep(3); return;
+      }
+      if(!user) throw new Error('আগে লগইন সম্পন্ন করুন।');
+      if(!form.payerName.trim()||!/^01[3-9]\d{8}$/.test(cleanMobile(form.senderMobile))||!form.transactionId.trim()) throw new Error('পেমেন্টকারীর নাম, নম্বর ও Transaction ID দিন।');
+      const result=await callable<{roll:string;fee:number;status:string}>('submitApplication')({
+        examId:form.examId,name:form.name.trim(),currentClass:Number(form.currentClass),school:form.school.trim(),
+        upazila:form.upazila,mobile:cleanMobile(form.mobile),provider:form.provider,payerName:form.payerName.trim(),
+        senderMobile:cleanMobile(form.senderMobile),transactionId:form.transactionId.trim()
+      });
+      setSuccess(result.data); setStep(4);
+    } catch(err:any) { setError(err?.message || 'আবেদন জমা দেওয়া যায়নি।'); }
+    finally { setBusy(false); }
+  };
+  const logout = async()=>{if(auth) await signOut(auth); setStep(1);setSuccess(null);};
+  if(!auth||!db||!functions) return <div className="wrap section"><div className="notice-warn">Firebase configuration is incomplete. Please contact FYC.</div></div>;
+  if(user && step===1 && mode==='register') {
+    // Existing signed-in students can still see their payment status and log out.
+  }
+  return <>
+    <PageHead title="শিক্ষার্থী নিবন্ধন ও লগইন" sub="তিন ধাপে আবেদন, অ্যাকাউন্ট এবং পেমেন্ট যাচাই।" />
+    <div className="wrap section narrow">
+      {success ? <div className="card pad apply-success"><div className="success-orbit">✓</div><span className="pill pill-open">আবেদন জমা হয়েছে</span><h2>আপনার আবেদন গ্রহণ করা হয়েছে!</h2><p>রোল নম্বর: <strong>{success.roll}</strong></p><p>ফি: ৳{success.fee} · পেমেন্ট: Admin approval pending</p><p>অ্যাডমিন আপনার Transaction ID যাচাই করার পর পরীক্ষাটি চালু হবে।</p><button className="btn" onClick={()=>{setSuccess(null);setStep(1);setForm(s=>({...s,transactionId:'',payerName:'',senderMobile:''}));}}>আরেকটি আবেদন</button></div>
+      : <div className="card pad stack">
+        <div className="steps"><span className={step>=1?'active':''}>১ · ব্যক্তিগত তথ্য</span><span className={step>=2?'active':''}>২ · অ্যাকাউন্ট</span><span className={step>=3?'active':''}>৩ · পেমেন্ট</span></div>
+        <div className="row between"><h2>{mode==='register'?'নতুন আবেদন':'শিক্ষার্থী লগইন'}</h2><button className="btn ghost sm" type="button" onClick={()=>{setMode(mode==='register'?'login':'register');setStep(2);setError('');}}>{mode==='register'?'আগে অ্যাকাউন্ট আছে? লগইন':'নতুন অ্যাকাউন্ট তৈরি'}</button></div>
+        <form className="form" onSubmit={submit}>
+          {step===1 && <>
+            <Field wide label="পরীক্ষা নির্বাচন"><select required value={form.examId} onChange={e=>update('examId',e.target.value)}><option value="">পরীক্ষা নির্বাচন করুন</option>{eligible.map(x=><option key={x.id} value={x.id}>{typeof x.title==='string'?x.title:x.title.bn} · ৳{x.fee}</option>)}</select></Field>
+            <Field label="শিক্ষার্থীর নাম"><input required value={form.name} onChange={e=>update('name',e.target.value)} /></Field>
+            <Field label="বর্তমান শ্রেণি"><select required value={form.currentClass} onChange={e=>update('currentClass',e.target.value)}><option value="">শ্রেণি</option>{[3,4,5,6,7,8,9,10,11,12].map(c=><option key={c} value={c}>{c}</option>)}</select></Field>
+            <Field wide label="বিদ্যালয়ের নাম"><input required value={form.school} onChange={e=>update('school',e.target.value)} /></Field>
+            <Field label="উপজেলা"><input required value={form.upazila} onChange={e=>update('upazila',e.target.value)} /></Field>
+            <Field label="মোবাইল নম্বর (এটাই Login ID)"><input required inputMode="numeric" value={form.mobile} onChange={e=>update('mobile',e.target.value)} placeholder="01XXXXXXXXX" /></Field>
+          </>}
+          {step===2 && <>
+            <Field wide label="Login ID (মোবাইল নম্বর)"><input required inputMode="numeric" value={form.mobile} onChange={e=>update('mobile',e.target.value)} /></Field>
+            <Field label="Password"><input required type="password" minLength={8} value={form.password} onChange={e=>update('password',e.target.value)} /></Field>
+            {mode==='register'&&<Field label="Confirm Password"><input required type="password" value={form.confirm} onChange={e=>update('confirm',e.target.value)} /></Field>}
+            <p className="muted wide">Login ID হিসেবে মোবাইল নম্বর ব্যবহার হবে। পাসওয়ার্ড কারও সঙ্গে শেয়ার করবেন না।</p>
+          </>}
+          {step===3 && <>
+            <div className="wide notice-warn">পরিশোধযোগ্য: <strong>৳{exams.find(x=>x.id===form.examId)?.fee ?? 0}</strong>. নিচের নম্বরে Send Money করুন। Payment approval না হওয়া পর্যন্ত পরীক্ষা খোলা হবে না।</div>
+            <Field label="পেমেন্ট মাধ্যম"><select value={form.provider} onChange={e=>update('provider',e.target.value)}><option value="bkash">বিকাশ (bKash)</option><option value="nagad">নগদ (Nagad)</option></select></Field>
+            <Field label="যে নম্বরে টাকা পাঠাবেন"><input readOnly value={settings[form.provider as 'bkash'|'nagad'] || 'Admin এখনো নম্বর যোগ করেননি'} /></Field>
+            <Field label="পেমেন্টকারীর নাম"><input required value={form.payerName} onChange={e=>update('payerName',e.target.value)} /></Field>
+            <Field label="যে নম্বর থেকে পেমেন্ট করেছেন"><input required inputMode="numeric" value={form.senderMobile} onChange={e=>update('senderMobile',e.target.value)} placeholder="01XXXXXXXXX" /></Field>
+            <Field wide label="Transaction ID"><input required value={form.transactionId} onChange={e=>update('transactionId',e.target.value)} /></Field>
+          </>}
+          {error&&<p className="error wide">{error}</p>}
+          <div className="wide row gap"><button className="btn" disabled={busy}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
+        </form>
+      </div>}
+      {user&&<div className="card pad stack"><div className="row between"><h3>আমার পেমেন্টের অবস্থা</h3><button className="btn ghost sm" onClick={logout}>লগআউট</button></div>{myPayments.map(p=><div key={p.id} className="row between"><span>{p.roll} · ৳{p.fee}</span><span className={p.status==='approved'?'pill-open':'pill-upcoming'}>{p.status==='approved'?'অনুমোদিত':p.status==='rejected'?'প্রত্যাখ্যাত':'যাচাই চলছে'}</span></div>)}{!myPayments.length&&<p className="muted">এখনো কোনো আবেদন নেই।</p>}</div>}
+      <p className="muted">সহায়তা: official.fyc2021@gmail.com · WhatsApp +880 1328-791850</p>
+    </div>
+  </>;
+}
