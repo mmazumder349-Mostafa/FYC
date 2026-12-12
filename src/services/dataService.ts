@@ -339,10 +339,30 @@ export const rollNumber = (roll: string) => {
 };
 
 /** Accepts "FYC-2026-1001", "fyc 1001", "১০০১" and so on. */
+function currentBangladeshYear(): string {
+  return new Intl.DateTimeFormat('en', { timeZone: 'Asia/Dhaka', year: 'numeric' }).format(new Date());
+}
+
+function rollYearForExam(examId: string): string {
+  const exam = load().exams.find((item) => item.id === examId);
+  const match = exam?.examDate.match(/^(20\d{2})-/);
+  return match?.[1] ?? currentBangladeshYear();
+}
+
+function currentBangladeshDate(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+/** Accepts FYC-2027-1001, FYC 1001, FYC2027-1001 and Bengali digits. */
 export function normalizeRoll(input: string): string {
   const ascii = input.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
-  const m = ascii.toUpperCase().replace(/\s+/g, '').match(/^(?:FYC-?)?(?:2026-?)?(\d{4,6})$/);
-  return m ? `FYC-2026-${m[1]}` : ascii.trim().toUpperCase();
+  const compact = ascii.toUpperCase().replace(/\s+/g, '');
+  const match = compact.match(/^(?:FYC-?)?(?:(20\d{2})-?)?(\d{4,6})$/);
+  return match ? `FYC-${match[1] ?? currentBangladeshYear()}-${match[2]}` : ascii.trim().toUpperCase();
 }
 export const normalizeMobile = (m: string) =>
   m.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/[^\d]/g, '').replace(/^88/, '');
@@ -351,7 +371,8 @@ export const normalizeMobile = (m: string) =>
 export function certificateCode(r: Registration): string {
   let h = 2166136261;
   for (const ch of `${r.roll}|${r.examId}|${r.marks}|FYC`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-  return `FYC-C26-${h.toString(36).toUpperCase().padStart(7, '0')}`;
+  const year = /^FYC-(20\d{2})-/.exec(r.roll)?.[1] ?? currentBangladeshYear();
+  return `FYC-C${year.slice(-2)}-${h.toString(36).toUpperCase().padStart(7, '0')}`;
 }
 
 export interface Result {
@@ -383,7 +404,8 @@ export const dataService = {
     const dup = list.find((r) => r.examId === input.examId && r.mobile === input.mobile && r.nameEn.toLowerCase() === input.nameEn.toLowerCase());
     if (dup) return dup;
     const next = list.reduce((max, r) => Math.max(max, rollNumber(r.roll)), 1000) + 1;
-    const reg: Registration = { ...input, roll: `FYC-2026-${next}`, verified: false, marks: null, createdAt: new Date().toISOString().slice(0, 10), source: 'online' };
+    const year = rollYearForExam(input.examId);
+    const reg: Registration = { ...input, roll: `FYC-${year}-${next}`, verified: false, marks: null, createdAt: currentBangladeshDate(), source: 'online' };
     commit({ registrations: [...list, reg] });
     return reg;
   },
@@ -442,7 +464,8 @@ export const dataService = {
   addManualRegistration(input: Omit<Registration, 'roll' | 'verified' | 'marks' | 'createdAt' | 'source'>): Registration {
     const list = load().registrations;
     const next = list.reduce((max, r) => Math.max(max, rollNumber(r.roll)), 1000) + 1;
-    const reg: Registration = { ...input, roll: `FYC-2026-${next}`, verified: true, marks: null, createdAt: new Date().toISOString().slice(0, 10), source: 'offline' };
+    const year = rollYearForExam(input.examId);
+    const reg: Registration = { ...input, roll: `FYC-${year}-${next}`, verified: true, marks: null, createdAt: currentBangladeshDate(), source: 'offline' };
     commit({ registrations: [...list, reg] });
     return reg;
   },
