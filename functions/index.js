@@ -52,7 +52,7 @@ exports.submitApplication = onCall({ region: REGION, enforceAppCheck: false }, a
   const userRef = db.collection('users').doc(uid);
   const regRef = db.collection('registrations').doc(`${examId}_${uid}`);
   const paymentRef = db.collection('paymentRequests').doc(`${examId}_${uid}`);
-  const transactionKey = createHash('sha256').update(`${provider}:${transactionId.toUpperCase()}`).digest('hex');
+  const transactionKey = createHash('sha256').update(transactionId.toUpperCase()).digest('hex');
   const txnRef = db.collection('paymentTransactions').doc(transactionKey);
 
   return db.runTransaction(async (tx) => {
