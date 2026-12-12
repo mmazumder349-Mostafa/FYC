@@ -140,6 +140,7 @@ exports.saveExam = onCall({ region: REGION }, async (request) => {
   await ref.set({
     id, title: { bn: title, en: title }, summary: { bn: String(d.summary || ''), en: String(d.summary || '') },
     classMin, classMax, fee, examDate, regDeadline, time: String(d.time || '10:00'),
+    subjects: ['general'], level: 'district', syllabus: [], rules: [], includes: [],
     durationMin: Math.min(300, Math.max(10, Number(d.durationMin) || 60)),
     totalMarks: Number(d.totalMarks) || questions.length, active: d.active !== false,
     published: false, questionCount: questions.length, createdAt: FieldValue.serverTimestamp(),
@@ -195,7 +196,65 @@ exports.getMyExam = onCall({ region: REGION }, async (request) => {
   if (cls < Number(exam.classMin) || cls > Number(exam.classMax) || exam.active !== true) {
     throw new HttpsError('permission-denied', 'This exam is not available for your current class.');
   }
-  return { exam: pickPublicExam(exam), questions: contentSnap.exists ? contentSnap.data().questions : [] };
+  const questions = contentSnap.exists && Array.isArray(contentSnap.data().questions) ? contentSnap.data().questions : [];
+  if (!questions.length) throw new HttpsError('failed-precondition', 'The exam questions have not been added yet.');
+  const attemptRef = db.collection('examAttempts').doc(`${examId}_${uid}`);
+  const attemptSnap = await attemptRef.get();
+  if (attemptSnap.exists && attemptSnap.data().status === 'submitted') {
+    throw new HttpsError('already-exists', 'This exam has already been submitted.');
+  }
+  let expiresAt;
+  if (!attemptSnap.exists) {
+    const startedAt = Timestamp.now();
+    expiresAt = Timestamp.fromMillis(startedAt.toMillis() + Math.max(10, Number(exam.durationMin) || 60) * 60000);
+    await attemptRef.create({
+      uid, examId, registrationId: accessSnap.data().registrationId,
+      status: 'started', startedAt, expiresAt,
+    });
+  } else {
+    expiresAt = attemptSnap.data().expiresAt;
+    if (!expiresAt || expiresAt.toMillis() < Date.now()) {
+      throw new HttpsError('deadline-exceeded', 'The exam time has expired.');
+    }
+  }
+  const safeQuestions = questions.map((item, index) => ({
+    index, question: String(item.question || ''), options: Array.isArray(item.options) ? item.options.map(String) : [],
+  }));
+  return { exam: pickPublicExam(exam), questions: safeQuestions, expiresAt: expiresAt.toDate().toISOString() };
+});
+
+exports.submitExam = onCall({ region: REGION }, async (request) => {
+  const uid = requireUser(request);
+  const examId = cleanText(request.data?.examId, 100);
+  const answers = request.data?.answers;
+  if (!Array.isArray(answers) || answers.length > 300) throw new HttpsError('invalid-argument', 'Invalid answer sheet.');
+  const attemptRef = db.collection('examAttempts').doc(`${examId}_${uid}`);
+  const accessRef = db.collection('examAccess').doc(`${examId}_${uid}`);
+  const contentRef = db.collection('examContents').doc(examId);
+  const [attemptSnap, accessSnap, contentSnap, examSnap] = await Promise.all([
+    attemptRef.get(), accessRef.get(), contentRef.get(), db.collection('exams').doc(examId).get(),
+  ]);
+  if (!attemptSnap.exists || attemptSnap.data().status !== 'started' || !accessSnap.exists || !contentSnap.exists || !examSnap.exists) {
+    throw new HttpsError('failed-precondition', 'No active exam attempt was found.');
+  }
+  const attempt = attemptSnap.data();
+  if (!attempt.expiresAt || attempt.expiresAt.toMillis() < Date.now()) {
+    await attemptRef.update({ status: 'expired', submittedAt: FieldValue.serverTimestamp() });
+    throw new HttpsError('deadline-exceeded', 'The exam time has expired.');
+  }
+  const questions = contentSnap.data().questions || [];
+  let correct = 0;
+  questions.forEach((question, index) => {
+    if (Number(answers[index]) === Number(question.answer)) correct += 1;
+  });
+  const totalMarks = Number(examSnap.data().totalMarks) || questions.length;
+  const marks = questions.length ? Math.round((correct / questions.length) * totalMarks * 100) / 100 : 0;
+  const registrationRef = db.collection('registrations').doc(attempt.registrationId);
+  const batch = db.batch();
+  batch.update(attemptRef, { status: 'submitted', answers: answers.map(Number), correct, marks, totalMarks, submittedAt: FieldValue.serverTimestamp() });
+  batch.update(registrationRef, { marks, totalMarks, submittedAt: FieldValue.serverTimestamp() });
+  await batch.commit();
+  return { correct, total: questions.length, marks, totalMarks };
 });
 
 /** Scheduled result publisher uses bounded pages; never loads every candidate into memory. */
