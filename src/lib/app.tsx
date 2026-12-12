@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { dataService, type Exam, type L } from '../services/dataService';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 
 export type Lang = 'bn' | 'en';
@@ -48,7 +48,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ['seats', 'seatPlans', query(collection(firestore, 'seatPlans'), where('active', '==', true))],
       ['gallery', 'gallery', query(collection(firestore, 'gallery'), where('active', '==', true))],
       ['mockSets', 'mockSets', query(collection(firestore, 'mockSets'), where('active', '==', true))],
-      ['scores', 'scores', null],
+      ['scores', 'scores', query(collection(firestore, 'scores'), orderBy('score', 'desc'), limit(100))],
     ] as const;
     const stops = sources.map(([key, name, q]) => onSnapshot(
       q || collection(firestore, name),
