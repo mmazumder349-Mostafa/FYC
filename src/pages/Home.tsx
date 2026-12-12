@@ -1,7 +1,5 @@
 
 import { useState } from 'react';
-import { useCloudExams } from '../lib/cloudExams';
-import { db } from '../firebase';
 import { useApp, useData, go, statusOf, today } from '../lib/app';
 import { ExamCard, Tabs } from '../components/ui';
 import { SUBJECTS, UPAZILAS, type Subject, type Exam } from '../services/dataService';
@@ -23,8 +21,8 @@ function NextInitiative(){
 }
 
 export default function Home(){
- const {t,l,num,date}=useApp(); const data=useData(); const cloudExams=useCloudExams(); const [subject,setSubject]=useState<Subject|'all'>('all');
- const allExams=db?cloudExams:data.exams;
+ const {t,l,num,date}=useApp(); const data=useData(); const [subject,setSubject]=useState<Subject|'all'>('all');
+ const allExams=data.exams;
  const exams=sortExams(allExams).filter(e=>subject==='all'||e.subjects.includes(subject)); const openCount=allExams.filter(e=>statusOf(e)==='open').length;
  return <><NextInitiative/>
   <section className="hero"><div className="wrap hero-grid"><div className="hero-copy"><span className="eyebrow">FENI YOUTH CLUB · FYC</span><h1>{t('শিখি। সেবা করি। একসাথে এগিয়ে যাই।','Learn. Serve. Grow. Together.')}</h1><p>{t('শিক্ষা, মেধা বিকাশ, স্বেচ্ছাসেবা ও সমাজের ইতিবাচক পরিবর্তনে তরুণদের একসাথে কাজ করার একটি উদ্যোগ।','A youth-led space for education, personal growth, volunteering and positive community change.')}</p><div className="hero-actions"><button className="btn lg" onClick={()=>go('community')}>{t('আমাদের কার্যক্রম','Explore our work')} →</button><button className="btn lg alt" onClick={()=>go('exams')}>{t('পরীক্ষা দেখুন','Explore exams')}</button></div><div className="hero-trust"><span>✦ {t('শিক্ষা','Education')}</span><span>✦ {t('সমাজসেবা','Social service')}</span><span>✦ {t('যুব নেতৃত্ব','Youth leadership')}</span></div></div><div className="hero-visual"><div className="hero-orbit orbit-one"></div><div className="hero-orbit orbit-two"></div><div className="hero-visual-mark">FYC<span>✦</span></div><div className="hero-visual-caption">{t('For Your Community','For Your Community')}</div><div className="hero-floating f-one">📚 <span>{t('শিক্ষা','Learn')}</span></div><div className="hero-floating f-two">🤝 <span>{t('সেবা','Serve')}</span></div><div className="hero-floating f-three">🌱 <span>{t('উন্নয়ন','Grow')}</span></div></div></div><div className="wrap hero-location"><span>{t('ফেনী, বাংলাদেশ','Feni, Bangladesh')}</span><span>{UPAZILAS.map(u=>l(u.name)).join(' · ')}</span></div></section>
