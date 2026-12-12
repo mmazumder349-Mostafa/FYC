@@ -30,12 +30,11 @@ const Ctx = createContext<I18n & { setLang: (l: Lang) => void }>(null!);
 export const useApp = () => useContext(Ctx);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Lang>(() => {
-    try { return localStorage.getItem('fyc-lang') === 'en' ? 'en' : 'bn'; } catch { return 'bn'; }
-  });
+  // No browser persistence: the selected language is session-only.
+  // All persistent application data belongs in Firebase.
+  const [lang, setLang] = useState<Lang>('bn');
   useEffect(() => {
     document.documentElement.lang = lang;
-    try { localStorage.setItem('fyc-lang', lang); } catch { /* language preference only; no application data is stored here */ }
   }, [lang]);
   useEffect(() => {
     const firestore = db;
