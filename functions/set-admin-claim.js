@@ -5,7 +5,7 @@ initializeApp();
 
 async function main() {
   const adminId = process.argv[2];
-  if (!adminId || !/^\\d{5,12}$/.test(adminId)) {
+  if (!adminId || !/^\d{5,12}$/.test(adminId)) {
     console.error('Usage: npm run set-admin -- ADMIN_LOGIN_ID (5-12 digits)');
     process.exit(1);
   }
