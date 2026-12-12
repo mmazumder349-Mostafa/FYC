@@ -3,11 +3,30 @@ service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() { return request.auth != null; }
     function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function validImage() {
+      return request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+    function validStudentDocument() {
+      return request.resource != null
+        && request.resource.size < 20 * 1024 * 1024
+        && request.resource.contentType.matches('(application/pdf|image/jpeg|image/png|image/webp)');
+    }
     match /student-photos/{uid}/{fileName} {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
-      allow write: if signedIn() && request.auth.uid == uid && request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/.*');
+      allow write: if signedIn() && request.auth.uid == uid && validImage();
     }
-    match /public-assets/{fileName} { allow read: if true; allow write: if isAdmin(); }
-    match /{allPaths=**} { allow read, write: if false; }
+    match /student-files/{uid}/{fileName} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if signedIn() && request.auth.uid == uid && validStudentDocument();
+    }
+    match /public-assets/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin() && request.resource != null && request.resource.size < 20 * 1024 * 1024;
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
   }
 }
