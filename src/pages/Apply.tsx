@@ -98,7 +98,7 @@ export default function Apply() {
         <div className="row between"><h2>{mode==='register'?'নতুন আবেদন':'শিক্ষার্থী লগইন'}</h2><button className="btn ghost sm" type="button" onClick={()=>{setMode(mode==='register'?'login':'register');setStep(2);setError('');}}>{mode==='register'?'আগে অ্যাকাউন্ট আছে? লগইন':'নতুন অ্যাকাউন্ট তৈরি'}</button></div>
         <form className="form" onSubmit={submit}>
           {step===1 && <>
-            <Field wide label="পরীক্ষা নির্বাচন"><select required value={form.examId} onChange={e=>update('examId',e.target.value)}><option value="">পরীক্ষা নির্বাচন করুন</option>{eligible.map(x=><option key={x.id} value={x.id}>{typeof x.title==='string'?x.title:x.title.bn} · ৳{x.fee}</option>)}</select></Field>
+            <Field wide label="পরীক্ষা নির্বাচন"><select required value={form.examId} onChange={e=>update('examId',e.target.value)}><option value="">পরীক্ষা নির্বাচন করুন</option>{(form.currentClass?eligible:exams).map(x=><option key={x.id} value={x.id}>{typeof x.title==='string'?x.title:x.title.bn} · ৳{x.fee}</option>)}</select></Field>
             <Field label="শিক্ষার্থীর নাম"><input required value={form.name} onChange={e=>update('name',e.target.value)} /></Field>
             <Field label="বর্তমান শ্রেণি"><select required value={form.currentClass} onChange={e=>update('currentClass',e.target.value)}><option value="">শ্রেণি</option>{[3,4,5,6,7,8,9,10,11,12].map(c=><option key={c} value={c}>{c}</option>)}</select></Field>
             <Field wide label="বিদ্যালয়ের নাম"><input required value={form.school} onChange={e=>update('school',e.target.value)} /></Field>
@@ -120,7 +120,7 @@ export default function Apply() {
             <Field wide label="Transaction ID"><input required value={form.transactionId} onChange={e=>update('transactionId',e.target.value)} /></Field>
           </>}
           {error&&<p className="error wide">{error}</p>}
-          <div className="wide row gap"><button className="btn" disabled={busy}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':step===2&&mode==='login'?'লগইন করুন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
+          <div className="wide row gap"><button className="btn" disabled={busy||(step===3&&!settings[form.provider as 'bkash'|'nagad'])}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':step===2&&mode==='login'?'লগইন করুন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
         </form>
       </div>}
       {user&&<div className="card pad stack"><div className="row between"><h3>আমার পেমেন্টের অবস্থা</h3><div className="row gap"><button className="btn ghost sm" onClick={()=>{setSuccess(null);setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button><button className="btn ghost sm" onClick={logout}>লগআউট</button></div></div>{myPayments.map(p=><div key={p.id} className="row between"><span>{p.roll} · ৳{p.fee}</span><span className={p.status==='approved'?'pill-open':'pill-upcoming'}>{p.status==='approved'?'অনুমোদিত':p.status==='rejected'?'প্রত্যাখ্যাত':'যাচাই চলছে'}</span>{p.status==='approved'&&<button className="btn sm" disabled={busy} onClick={()=>startExam(p.examId)}>পরীক্ষা শুরু করুন</button>}</div>)}{!myPayments.length&&<p className="muted">এখনো কোনো আবেদন নেই।</p>}</div>}
