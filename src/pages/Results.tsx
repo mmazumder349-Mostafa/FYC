@@ -86,7 +86,7 @@ export default function Results() {
         <div className="no-print"><Tabs value={tab} onChange={(v) => { setTab(v); setTerm(''); setAsked(''); }} items={[['result', t('ফলাফল খুঁজুন', 'Search result')], ['verify', t('সনদ যাচাই', 'Verify certificate')]]} /></div>
         <form className="card pad search no-print" onSubmit={submit}>
           <Field label={tab === 'result' ? t('রোল নম্বর', 'Roll number') : t('সনদের যাচাই কোড', 'Certificate verification code')} hint={tab === 'result' ? t('নমুনা: FYC-1001', 'Sample: FYC-1001') : t('সনদের নিচে লেখা কোড', 'The code printed at the bottom of the certificate')}>
-            <input required value={term} onChange={(e) => { setTerm(e.target.value); setAsked(''); }} placeholder={tab === 'result' ? 'FYC-2026-1001' : 'FYC-C26-XXXXXXX'} />
+            <input required value={term} onChange={(e) => { setTerm(e.target.value); setAsked(''); }} placeholder={tab === 'result' ? 'FYC-YYYY-1001' : 'FYC-CYY-XXXXXXX'} />
           </Field>
           <button className="btn">{tab === 'result' ? t('ফলাফল দেখুন', 'Check Result') : t('যাচাই করুন', 'Verify')}</button>
         </form>
