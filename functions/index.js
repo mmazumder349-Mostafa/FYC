@@ -136,6 +136,7 @@ exports.saveExam = onCall({ region: REGION }, async (request) => {
   }
   const examDate = cleanText(d.examDate, 10), regDeadline = cleanText(d.regDeadline, 10);
   const questions = Array.isArray(d.questions) ? d.questions.slice(0, 300) : [];
+  if (!questions.length) throw new HttpsError('invalid-argument', 'Add at least one multiple-choice question.');
   if (questions.some((q) => !q || typeof q.question !== 'string' || !Array.isArray(q.options) || q.options.length < 2 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length)) {
     throw new HttpsError('invalid-argument', 'Question JSON format is invalid.');
   }
