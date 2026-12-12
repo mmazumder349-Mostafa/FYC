@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    match /publicExams/{examId} { allow read: if true; allow write: if isAdmin(); }
+    match /publicResults/{resultId} { allow read: if resource.data.published == true; allow write: if isAdmin(); }
+    match /registrations/{registrationId} {
+      allow create: if request.resource.data.keys().hasOnly(['examId','nameBn','nameEn','cls','school','upazila','center','mobile','photoPath','txn','source','createdAt']) && request.resource.data.source == 'online';
+      allow read, update, delete: if isAdmin();
+    }
+    match /students/{studentId} { allow read, write: if isAdmin(); }
+    match /examMarks/{markId} { allow read, write: if isAdmin(); }
+    match /notices/{noticeId} { allow read: if true; allow write: if isAdmin(); }
+    match /seatPlans/{seatId} { allow read: if true; allow write: if isAdmin(); }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
