@@ -42,11 +42,10 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Result records contain student names and marks. Keep them private until a
+    // callable, rate-limited result-lookup endpoint is implemented.
     match /publicResults/{resultId} {
-      allow read: if resource.data.published == true
-        && exists(/databases/$(database)/documents/publicExams/$(resource.data.examId))
-        && get(/databases/$(database)/documents/publicExams/$(resource.data.examId)).data.published == true;
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     match /registrations/{registrationId} {
