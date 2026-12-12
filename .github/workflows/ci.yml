@@ -37,5 +37,5 @@ jobs:
       - run: npm ci --prefix functions --no-audit --no-fund
       - run: npm run build
       - run: node --check functions/index.js
-      - run: node -e "const fn = require('./functions/index.js'); for (const n of ['submitApplication','reviewPayment','saveExam','saveFeaturedEvent','savePaymentSettings','getMyExam','publishScheduledResults']) if (!fn[n]) throw new Error('Missing function '+n)"
+      - run: node -e "const fn = require('./functions/index.js'); for (const n of ['submitApplication','reviewPayment','saveExam','saveFeaturedEvent','savePaymentSettings','getMyExam','submitExam','publishScheduledResults']) if (!fn[n]) throw new Error('Missing function '+n)"
       - run: node -e "const fn = require('./functions/index.js'); if (!fn.publishScheduledResults) process.exit(1)"
