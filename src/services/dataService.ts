@@ -333,7 +333,7 @@ function commit(patch: Partial<Database>) {
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 export const rollNumber = (roll: string) => {
-  const match = /(?:^|-)(\\d+)$/.exec(String(roll ?? '').trim());
+  const match = /(?:^|-)(\d+)$/.exec(String(roll ?? '').trim());
   const value = match ? Number(match[1]) : NaN;
   return Number.isSafeInteger(value) && value >= 0 ? value : 0;
 };
@@ -441,7 +441,7 @@ export const dataService = {
   },
   addManualRegistration(input: Omit<Registration, 'roll' | 'verified' | 'marks' | 'createdAt' | 'source'>): Registration {
     const list = load().registrations;
-    const next = Math.max(1000, ...list.map((r) => rollNumber(r.roll))) + 1;
+    const next = list.reduce((max, r) => Math.max(max, rollNumber(r.roll)), 1000) + 1;
     const reg: Registration = { ...input, roll: `FYC-2026-${next}`, verified: true, marks: null, createdAt: new Date().toISOString().slice(0, 10), source: 'offline' };
     commit({ registrations: [...list, reg] });
     return reg;
