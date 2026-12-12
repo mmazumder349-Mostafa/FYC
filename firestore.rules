@@ -8,7 +8,7 @@ service cloud.firestore {
       allow write: if false;
     }
     match /exams/{examId} {
-      allow read: if true;
+      allow read: if resource.data.active == true || isAdmin();
       allow write: if isAdmin();
     }
     match /events/{eventId} {
@@ -45,15 +45,31 @@ service cloud.firestore {
       allow read: if resource.data.published == true;
       allow write: if isAdmin();
     }
+    match /questionBank/{itemId} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow write: if isAdmin();
+    }
+    match /mockSets/{setId} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow write: if isAdmin();
+    }
+    match /scores/{scoreId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /gallery/{imageId} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow write: if isAdmin();
+    }
     match /counters/{counterId} {
       allow read, write: if false;
     }
     match /notices/{noticeId} {
-      allow read: if true;
+      allow read: if resource.data.active == true || isAdmin();
       allow write: if isAdmin();
     }
     match /seatPlans/{seatId} {
-      allow read: if true;
+      allow read: if resource.data.active == true || isAdmin();
       allow write: if isAdmin();
     }
     match /{document=**} {
