@@ -35,45 +35,38 @@ export function toCsv(rows: (string | number)[][]): Blob {
   return new Blob(['﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
 }
 
-/** Downscale an uploaded photo so it fits comfortably in localStorage. */
-export function resizeImage(file: File, max = 320): Promise<string> {
+/** Compress an image in memory. Returns a Blob, never a base64/data URL. */
+export function resizeImage(file: File, max = 1200): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    try {
-      if (!file || !file.type.startsWith('image/')) {
-        reject(new Error('A valid image file is required.'));
-        return;
-      }
-      const reader = new FileReader();
-      reader.onerror = () => reject(reader.error ?? new Error('Could not read image file.'));
-      reader.onload = () => {
-        const source = typeof reader.result === 'string' ? reader.result : '';
-        if (!source) {
-          reject(new Error('Image file did not produce readable data.'));
-          return;
-        }
-        const img = new Image();
-        img.onerror = () => reject(new Error('Image could not be decoded.'));
-        img.onload = () => {
-          try {
-            if (!img.naturalWidth || !img.naturalHeight) throw new Error('Image has invalid dimensions.');
-            const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-            const canvasElement = document.createElement('canvas');
-            canvasElement.width = Math.max(1, Math.round(img.naturalWidth * scale));
-            canvasElement.height = Math.max(1, Math.round(img.naturalHeight * scale));
-            const context = canvasElement.getContext('2d');
-            if (!context) throw new Error('Canvas is not available in this browser.');
-            context.drawImage(img, 0, 0, canvasElement.width, canvasElement.height);
-            resolve(canvasElement.toDataURL('image/jpeg', 0.82));
-          } catch (error) {
-            reject(error);
-          }
-        };
-        img.src = source;
-      };
-      reader.readAsDataURL(file);
-    } catch (error) {
-      reject(error);
+    if (!file || !file.type.startsWith('image/')) {
+      reject(new Error('A valid image file is required.'));
+      return;
     }
+    const sourceUrl = URL.createObjectURL(file);
+    const img = new Image();
+    const cleanup = () => URL.revokeObjectURL(sourceUrl);
+    img.onerror = () => { cleanup(); reject(new Error('Image could not be decoded.')); };
+    img.onload = () => {
+      try {
+        if (!img.naturalWidth || !img.naturalHeight) throw new Error('Image has invalid dimensions.');
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvasElement = document.createElement('canvas');
+        canvasElement.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvasElement.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const context = canvasElement.getContext('2d');
+        if (!context) throw new Error('Canvas is not available in this browser.');
+        context.drawImage(img, 0, 0, canvasElement.width, canvasElement.height);
+        canvasElement.toBlob(blob => {
+          cleanup();
+          if (blob) resolve(blob);
+          else reject(new Error('Could not compress image.'));
+        }, 'image/jpeg', 0.84);
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
+    };
+    img.src = sourceUrl;
   });
 }
 
