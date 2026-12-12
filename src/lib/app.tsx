@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { dataService, type Exam, type L } from '../services/dataService';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { db } from '../firebase';
 
 export type Lang = 'bn' | 'en';
 const bnDigits = '০১২৩৪৫৬৭৮৯';
@@ -33,8 +35,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     document.documentElement.lang = lang;
-    try { localStorage.setItem('fyc-lang', lang); } catch { /* per-viewer preference only */ }
+    try { localStorage.setItem('fyc-lang', lang); } catch { /* language preference only; no application data is stored here */ }
   }, [lang]);
+  useEffect(() => {
+    if (!db) return;
+    const sources = [
+      ['exams', 'exams', null],
+      ['events', 'events', query(collection(db, 'events'), where('active', '==', true))],
+      ['notices', 'notices', query(collection(db, 'notices'), where('active', '==', true))],
+      ['bank', 'questionBank', query(collection(db, 'questionBank'), where('active', '==', true))],
+      ['seats', 'seatPlans', query(collection(db, 'seatPlans'), where('active', '==', true))],
+      ['gallery', 'gallery', query(collection(db, 'gallery'), where('active', '==', true))],
+    ] as const;
+    const stops = sources.map(([key, name, q]) => onSnapshot(
+      q || collection(db, name),
+      snap => dataService.setCollection(key, snap.docs.map(d => ({ id: d.id, ...d.data() })) as never),
+      error => console.error(`FYC Firebase ${name} listener:`, error)
+    ));
+    return () => stops.forEach(stop => stop());
+  }, []);
   return <Ctx.Provider value={{ ...makeI18n(lang), setLang }}>{children}</Ctx.Provider>;
 }
 
