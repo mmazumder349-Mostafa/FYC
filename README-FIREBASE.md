@@ -9,7 +9,7 @@ Configured Firebase project: `fycfeni-98f8d`.
 - **Firebase Authentication** handles student and administrator identity.
 - **Cloud Functions** run trusted server-side operations and scheduled result publication.
 
-The app initializes Firebase Storage in `src/firebase.ts`. Upload code must use the Firebase Storage SDK (`uploadBytes` / `uploadBytesResumable`, `ref`, `getDownloadURL`) and persist the Storage path in Firestore. Do not store file bytes/data URLs in Firestore, localStorage, or the Vercel deployment.
+The app initializes Firebase Storage in `src/firebase.ts`. Use `uploadStudentPhoto` and `uploadStudentDocument` from `src/lib/storage.ts` for authenticated uploads. These return a Storage path and download URL; persist only the path/metadata in Firestore. Do not store file bytes/data URLs in Firestore, localStorage, sessionStorage, IndexedDB or the Vercel deployment. The UI language choice is session-only; no browser persistence is used for it.
 
 ## Firebase Web configuration
 The Firebase Web configuration is included as a client-side default in `src/firebase.ts`. These values identify the Firebase web app; they are not Admin SDK credentials. They may also be overridden with Vercel build-time environment variables:
