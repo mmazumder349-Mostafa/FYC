@@ -1,28 +1,28 @@
 # Feni Youth Club — Firebase Portal
 
-FYC is a Firebase-first React portal. **Firebase is the primary production host and platform**: Firebase Hosting serves the website, Cloud Firestore stores application data, Cloud Storage stores uploaded files, Firebase Authentication handles sign-in, and Cloud Functions run trusted server-side workflows.
+FYC is a Firebase-backed React portal. Vercel builds and deploys the website; Firebase provides the backend services: Authentication, Cloud Firestore, Cloud Storage and Cloud Functions. There is no seeded/sample student, exam, result, payment, notice, gallery or event data and no browser-local application database.
 
 ## Firebase project
 - Project ID: `fycfeni-98f8d`
-- Production website: https://fycfeni-98f8d.web.app
-- Alternate Firebase domain: https://fycfeni-98f8d.firebaseapp.com
-- Hosting serves the Vite production build from `dist/`.
-- Firebase Web configuration in `src/firebase.ts` is public client configuration, not an Admin SDK key.
+- Production website: https://fycfeni.vercel.app
+- Firebase Web configuration is in `src/firebase.ts` as public client configuration; it is not an Admin SDK key.
+- Vercel serves the Vite production build from `dist/`.
 - Firestore and Storage security rules are versioned in this repository.
+
+## Hosting and storage responsibilities
+- **Vercel:** frontend build, deployment and website hosting.
+- **Firebase Storage:** uploaded student photos, PDFs, documents and other files.
+- **Cloud Firestore:** structured application data, student records, payments, exams and results.
+- **Firebase Authentication:** student and administrator sign-in.
+- **Cloud Functions:** trusted server-side operations and scheduled result publication.
+
+Files must be uploaded to Firebase Storage, with their storage paths/download URLs and metadata referenced from Firestore. Do not use Vercel deployment files, browser localStorage or Firestore documents as permanent file storage.
 
 ## Local development
 ```bash
 npm install
 npm run dev
 ```
-
-## Deploy to Firebase
-The primary deployment command builds the frontend and deploys Hosting and backend services:
-```bash
-npm run deploy:firebase
-```
-
-GitHub Actions also deploys Firebase Hosting, Firestore rules/indexes, Storage rules and Cloud Functions on pushes to `main` after the `FIREBASE_SERVICE_ACCOUNT` repository secret is configured. See [README-FIREBASE.md](README-FIREBASE.md).
 
 ## First-time Firebase setup
 1. In Firebase Console, enable Email/Password Authentication. Phone/SMS sign-in is not currently used by the student login form.
@@ -33,7 +33,7 @@ GitHub Actions also deploys Firebase Hosting, Firestore rules/indexes, Storage r
    `cd functions && npm install && npm run set-admin -- YOUR_AUTH_UID`
    Never commit a service-account JSON file, private key, OTP or password.
 6. Sign in to the admin portal and configure bKash and Nagad receiving numbers before accepting applications.
-7. Deploy rules, functions and hosting using the command above.
+7. Deploy Firestore rules, Storage rules and Functions using the GitHub Actions workflow or Firebase CLI. The website itself deploys through Vercel.
 
 ## Firestore collections
 - `exams`: active public exam metadata; admin creates records and question content.
@@ -58,4 +58,4 @@ GitHub Actions also deploys Firebase Hosting, Firestore rules/indexes, Storage r
 - Public pages show empty states until FYC administrators publish verified content.
 
 ## Important
-The Firebase Hosting configuration and deployment workflow are committed, but a successful live deployment still requires the Firebase service-account secret and a successful GitHub Actions run. Do not collect real applications until rules/functions are deployed, the first admin custom claim is set, and payment receiving numbers are configured. Firebase Storage is the intended file store; uploaded files must be protected by the committed Storage rules.
+The Firebase backend deployment requires a fresh service-account secret and a successful GitHub Actions run. Do not collect real applications until rules/functions are deployed, the first admin custom claim is set, and payment receiving numbers are configured. Confirm that every file-upload flow writes to Firebase Storage before public launch. Vercel's deployment output is only the website bundle, not the permanent file store.
