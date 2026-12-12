@@ -85,4 +85,4 @@ Add these values under **GitHub → FYC repository → Settings → Secrets and 
 
 After adding `FIREBASE_SERVICE_ACCOUNT`, push to `main` to trigger Firebase deployment. To create/update the admin account, open **Actions → Firebase Deploy and Admin Provision → Run workflow**, select `provision_admin=true`, and run it. The admin login ID is `4405430`.
 
-The workflow deliberately skips Firebase deployment when the service-account secret is absent. Scheduled Cloud Functions may require the Firebase project to be on the Blaze plan and billing enabled.
+The workflow fails visibly when the service-account secret is absent; a green run must not be mistaken for a completed Firebase deployment. Scheduled Cloud Functions may require the Firebase project to be on the Blaze plan and billing enabled.
