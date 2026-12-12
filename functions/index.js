@@ -42,6 +42,11 @@ async function publishExam(examDoc, publishedAt) {
       const registration = registrationDoc.data();
       const marks = Number(registration.marks);
 
+      const roll = typeof registration.roll === 'string' ? registration.roll.trim() : '';
+      const nameBn = typeof registration.nameBn === 'string' ? registration.nameBn.trim() : '';
+      const nameEn = typeof registration.nameEn === 'string' ? registration.nameEn.trim() : '';
+      const cls = Number(registration.cls);
+
       if (
         registration.verified !== true ||
         registration.marks === null ||
@@ -50,16 +55,21 @@ async function publishExam(examDoc, publishedAt) {
         !Number.isFinite(totalMarks) ||
         totalMarks <= 0 ||
         marks < 0 ||
-        marks > totalMarks
+        marks > totalMarks ||
+        !roll ||
+        (!nameBn && !nameEn) ||
+        !Number.isSafeInteger(cls) ||
+        cls < 3 ||
+        cls > 12
       ) continue;
 
       writer.set(db.collection('publicResults').doc(registrationDoc.id), {
         published: true,
         examId: examDoc.id,
-        roll: String(registration.roll || ''),
-        nameBn: String(registration.nameBn || ''),
-        nameEn: String(registration.nameEn || ''),
-        cls: Number(registration.cls),
+        roll,
+        nameBn,
+        nameEn,
+        cls,
         school: String(registration.school || ''),
         upazila: String(registration.upazila || ''),
         marks,
