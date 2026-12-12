@@ -11,8 +11,6 @@ function Quiz({ set, onExit }: { set: MockSet; onExit: () => void }) {
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [left, setLeft] = useState(set.minutes * 60);
   const [done, setDone] = useState<{ score: number; seconds: number } | null>(null);
-  const [name, setName] = useState('');
-  const [saved, setSaved] = useState(false);
   const end = useRef(Date.now() + set.minutes * 60000);
   const answersRef = useRef(answers);
   answersRef.current = answers;
@@ -46,16 +44,7 @@ function Quiz({ set, onExit }: { set: MockSet; onExit: () => void }) {
         <div className="card pad">
           <h2>{t(`স্কোর: ${num(done.score)} / ${num(set.questions.length)}`, `Score: ${done.score} / ${set.questions.length}`)}</h2>
           <p className="muted">{t(`সময় লেগেছে ${num(done.seconds)} সেকেন্ড। নিচে ব্যাখ্যা দেখুন।`, `Time taken: ${done.seconds} seconds. Explanations are below.`)}</p>
-          {saved ? <p className="notice-ok">{t('তালিকায় যোগ হয়েছে।', 'Added to the top-scorer list.')}</p> : (
-            <form className="search" onSubmit={(e) => {
-              e.preventDefault();
-              if (!name.trim()) return;
-              setSaved(false);
-            }}>
-              <input aria-label={t('আপনার নাম', 'Your name')} placeholder={t('আপনার নাম', 'Your name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={30} required />
-              <button className="btn">{t('স্কোর সংরক্ষণ', 'Save score')}</button>
-            </form>
-          )}
+          <p className="muted">{t('এই অনুশীলনীর ফলাফল ব্যক্তিগতভাবে দেখানো হয়েছে।','Your practice result is shown here.')}</p>
         </div>
       )}
       {set.questions.map((q, i) => (
