@@ -1,4 +1,5 @@
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { createHash } = require('node:crypto');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
 const { FieldPath, FieldValue, Timestamp, getFirestore } = require('firebase-admin/firestore');
@@ -51,12 +52,12 @@ exports.submitApplication = onCall({ region: REGION, enforceAppCheck: false }, a
   const userRef = db.collection('users').doc(uid);
   const regRef = db.collection('registrations').doc(`${examId}_${uid}`);
   const paymentRef = db.collection('paymentRequests').doc(`${examId}_${uid}`);
-  const txnRef = db.collection('paymentTransactions').doc(`${provider}_${transactionId}`);
-  const counterRef = db.collection('counters').doc(`exam_${examId}`);
+  const transactionKey = createHash('sha256').update(`${provider}:${transactionId.toUpperCase()}`).digest('hex');
+  const txnRef = db.collection('paymentTransactions').doc(transactionKey);
 
   return db.runTransaction(async (tx) => {
-    const [examSnap, userSnap, regSnap, paymentSnap, txnSnap, counterSnap] = await Promise.all([
-      tx.get(examRef), tx.get(userRef), tx.get(regRef), tx.get(paymentRef), tx.get(txnRef), tx.get(counterRef),
+    const [examSnap, userSnap, regSnap, paymentSnap, txnSnap] = await Promise.all([
+      tx.get(examRef), tx.get(userRef), tx.get(regRef), tx.get(paymentRef), tx.get(txnRef),
     ]);
     if (!examSnap.exists) throw new HttpsError('not-found', 'This exam is no longer available.');
     const exam = examSnap.data();
@@ -71,8 +72,10 @@ exports.submitApplication = onCall({ region: REGION, enforceAppCheck: false }, a
     const settings = settingsSnap.exists ? settingsSnap.data() : {};
     const receiverNumber = settings[provider];
     if (!validMobile(String(receiverNumber || ''))) throw new HttpsError('failed-precondition', 'The selected payment method is not configured yet.');
-    const sequence = Number(counterSnap.exists ? counterSnap.data().value : 1000) + 1;
     const year = /^20\d{2}/.exec(String(exam.examDate || ''))?.[0] || String(new Date().getFullYear());
+    const counterRef = db.collection('counters').doc(`roll_${year}`);
+    const counterSnap = await tx.get(counterRef);
+    const sequence = Number(counterSnap.exists ? counterSnap.data().value : 1000) + 1;
     const roll = `FYC-${year}-${sequence}`;
     const fee = Number(exam.fee);
     if (!Number.isFinite(fee) || fee < 0) throw new HttpsError('failed-precondition', 'Invalid exam fee.');
@@ -191,7 +194,7 @@ exports.getMyExam = onCall({ region: REGION }, async (request) => {
   if (!userSnap.exists || !accessSnap.exists || accessSnap.data().active !== true || !examSnap.exists) {
     throw new HttpsError('permission-denied', 'Payment approval is required for this exam.');
   }
-  const cls = Number(userSnap.data().currentClass);
+  const cls = Number(accessSnap.data().class);
   const exam = examSnap.data();
   if (cls < Number(exam.classMin) || cls > Number(exam.classMax) || exam.active !== true) {
     throw new HttpsError('permission-denied', 'This exam is not available for your current class.');
@@ -250,10 +253,13 @@ exports.submitExam = onCall({ region: REGION }, async (request) => {
   const totalMarks = Number(examSnap.data().totalMarks) || questions.length;
   const marks = questions.length ? Math.round((correct / questions.length) * totalMarks * 100) / 100 : 0;
   const registrationRef = db.collection('registrations').doc(attempt.registrationId);
-  const batch = db.batch();
-  batch.update(attemptRef, { status: 'submitted', answers: answers.map(Number), correct, marks, totalMarks, submittedAt: FieldValue.serverTimestamp() });
-  batch.update(registrationRef, { marks, totalMarks, submittedAt: FieldValue.serverTimestamp() });
-  await batch.commit();
+  await db.runTransaction(async (tx) => {
+    const latest = await tx.get(attemptRef);
+    if (!latest.exists || latest.data().status !== 'started') throw new HttpsError('already-exists', 'This exam has already been submitted.');
+    if (!latest.data().expiresAt || latest.data().expiresAt.toMillis() < Date.now()) throw new HttpsError('deadline-exceeded', 'The exam time has expired.');
+    tx.update(attemptRef, { status: 'submitted', answers: answers.map(Number), correct, marks, totalMarks, submittedAt: FieldValue.serverTimestamp() });
+    tx.update(registrationRef, { marks, totalMarks, submittedAt: FieldValue.serverTimestamp() });
+  });
   return { correct, total: questions.length, marks, totalMarks };
 });
 
