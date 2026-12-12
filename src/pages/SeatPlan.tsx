@@ -22,7 +22,7 @@ export default function SeatPlan() {
     <PageHead title={t('পরীক্ষার আসন বিন্যাস','Examination seat plan')} sub={t('রোল নম্বর ও নিবন্ধনের মোবাইল দিয়ে নিজের কক্ষ খুঁজুন।','Find your room using your roll and registration mobile number.')} />
     <div className="wrap section narrow">
       <form className="card pad form" onSubmit={submit}>
-        <Field wide label={t('পরীক্ষার রোল নম্বর','Exam roll number')}><input required value={roll} onChange={e=>{setRoll(e.target.value);setAsked(false);}} placeholder="FYC-2026-1001"/></Field>
+        <Field wide label={t('পরীক্ষার রোল নম্বর','Exam roll number')}><input required value={roll} onChange={e=>{setRoll(e.target.value);setAsked(false);}} placeholder="FYC-YYYY-1001"/></Field>
         <Field wide label={t('নিবন্ধনের মোবাইল নম্বর','Registration mobile number')}><input required inputMode="tel" value={mobile} onChange={e=>{setMobile(e.target.value);setAsked(false);}} placeholder="01XXXXXXXXX"/></Field>
         <div className="wide"><button className="btn block">{t('আসন বিন্যাস খুঁজুন','Find seat plan')}</button></div>
       </form>
