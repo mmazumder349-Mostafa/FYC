@@ -9,11 +9,12 @@ const missing = required.filter((key) => !env[key]);
 export const firebaseConfigured = missing.length === 0;
 const appConfig = {
   apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || 'fycfeni.firebaseapp.com',
-  projectId: env.VITE_FIREBASE_PROJECT_ID || 'fycfeni',
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || 'fycfeni.firebasestorage.app',
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || 'fycfeni-98f8d.firebaseapp.com',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || 'fycfeni-98f8d',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || 'fycfeni-98f8d.firebasestorage.app',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '197328119691',
   appId: env.VITE_FIREBASE_APP_ID,
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || 'G-70CJ27ES89',
 };
 export const firebaseApp: FirebaseApp | null = firebaseConfigured ? (getApps()[0] ?? initializeApp(appConfig)) : null;
 export const auth = firebaseApp ? getAuth(firebaseApp) : null;
