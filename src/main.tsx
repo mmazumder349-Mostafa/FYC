@@ -11,6 +11,7 @@ import Results from './pages/Results';
 import Events from './pages/Events';
 import Admin from './pages/Admin';
 import Info from './pages/Info';
+import Community from './pages/Community';
 import './styles.css';
 
 function Logo() {
@@ -29,7 +30,7 @@ function App() {
   useEffect(() => setMenu(false), [page, param]);
   const nav: [string, string][] = [
     ['home', t('হোম', 'Home')], ['exams', t('অলিম্পিয়াড', 'Olympiads')], ['register', t('নিবন্ধন ও প্রবেশপত্র', 'Register & Admit')],
-    ['mock', t('মক টেস্ট', 'Mock Test')], ['results', t('ফলাফল', 'Results')], ['events', t('ইভেন্ট ও নোটিশ', 'Events & Notices')], ['admin', t('অ্যাডমিন', 'Admin')],
+    ['mock', t('মক টেস্ট', 'Mock Test')], ['results', t('ফলাফল', 'Results')], ['events', t('ইভেন্ট ও নোটিশ', 'Events & Notices')], ['community', t('সমাজসেবা', 'Community')], ['admin', t('অ্যাডমিন', 'Admin')],
   ];
   const current = page === 'exam' ? 'exams' : page;
   return (
@@ -56,6 +57,7 @@ function App() {
           : page === 'mock' ? <Mock />
           : page === 'results' ? <Results />
           : page === 'events' ? <Events key={param} param={param} />
+          : page === 'community' ? <Community />
           : page === 'admin' ? <Admin />
           : page === 'faq' || page === 'privacy' || page === 'terms' || page === 'contact' ? <Info page={page} />
           : <Home />}
@@ -77,3 +79,7 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><AppProvider><App /></AppProvider></StrictMode>);
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => undefined); });
+}
