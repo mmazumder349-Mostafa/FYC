@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { collection, onSnapshot, orderBy, query, limit, doc, getDocs, startAfter } from 'firebase/firestore';
+import { collection, onSnapshot, orderBy, query, limit, doc, getDocs, startAfter, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../firebase';
 import { Field, PageHead } from '../components/ui';
