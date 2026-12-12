@@ -23,6 +23,12 @@ function Logo() {
   );
 }
 
+function ProductionNotice({ kind }: { kind: 'registration' | 'results' }) {
+  const { t } = useApp();
+  const registration = kind === 'registration';
+  return <section className="wrap section narrow"><div className="card pad stack"><span className="pill pill-gold">{t('ডেমো সংস্করণ', 'Demo version')}</span><h2>{registration ? t('অনলাইন নিবন্ধন সাময়িক বন্ধ', 'Online registration is temporarily disabled') : t('ফলাফল যাচাই সাময়িক বন্ধ', 'Public result lookup is temporarily disabled')}</h2><p>{t('এই প্রোটোটাইপে তথ্য শুধু আপনার নিজের ব্রাউজারে থাকে; FYC আয়োজকদের কাছে পৌঁছায় না। শিক্ষার্থীর তথ্য, ছবি বা পেমেন্ট রেফারেন্স নিরাপদভাবে গ্রহণের জন্য কেন্দ্রীয় ডেটাবেস ও অনুমোদিত লগইন তৈরি না হওয়া পর্যন্ত এই সুবিধা বন্ধ রাখা হয়েছে।', 'This prototype stores information only in your own browser; it does not reach FYC organisers. This feature is disabled until a shared database and secure authorised login are implemented.')}</p><a className="btn ghost" href="#home">{t('হোমে ফিরে যান', 'Back to home')}</a></div></section>;
+}
+
 function App() {
   const { t, l, lang, setLang } = useApp();
   const { page, param } = useRoute();
@@ -53,9 +59,9 @@ function App() {
       <main>
         {page === 'exams' ? <Exams />
           : page === 'exam' ? <ExamDetail key={param} id={param} />
-          : page === 'register' ? <Register param={param} />
+          : page === 'register' ? ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? <Register param={param} /> : <ProductionNotice kind="registration" />)
           : page === 'mock' ? <Mock />
-          : page === 'results' ? <Results />
+          : page === 'results' ? ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? <Results /> : <ProductionNotice kind="results" />)
           : page === 'events' ? <Events key={param} param={param} />
           : page === 'community' ? <Community />
           : page === 'admin' ? <Admin />
