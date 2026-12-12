@@ -7,7 +7,7 @@ import { Field, PageHead } from '../components/ui';
 
 type Exam = { id: string; title: { bn?: string; en?: string } | string; classMin: number; classMax: number; fee: number; examDate: string; regDeadline: string; active: boolean };
 const callable = <T,>(name: string) => httpsCallable<Record<string, unknown>, T>(functions!, name);
-const cleanMobile = (v: string) => v.replace(/\D/g, '').replace(/^88/, '');
+const cleanMobile = (v: string) => v.replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/\D/g, '').replace(/^88/, '');
 
 export default function Apply() {
   const [user, setUser] = useState<any>(null);
