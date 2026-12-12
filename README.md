@@ -1,20 +1,41 @@
-# Feni Youth Club (FYC) exam portal
+# Feni Youth Club (FYC) — Community & Exam Portal
 
-It's a web for Feni Youth Club
+A bilingual (Bangla/English), responsive React + TypeScript + Vite portal for Feni Youth Club.
 
-    npm install
-    npm run dev      # local development
-    npm run build    # static site in dist/ (deploy to Vercel with the Vite preset)
+## Included
+- Public home page, community/service programme areas, notices, events and gallery
+- Exam catalogue, registration/admit-card prototype, mock tests and results UI
+- Local demo organiser dashboard (public deployment is locked)
+- Bangla/English language switch, responsive mobile layout and installable PWA shell
+- Vercel static deployment configuration
 
-## Before going live
-- `src/config.ts`: phone, email, Facebook, bKash/Nagad number.
-- `src/services/dataService.ts`: real exams, dates, fees, centres. Delete the sample students.
-- **Data is stored in each visitor's own browser (localStorage).** A registration made on a
-  student's phone is not visible to organisers. Connect a shared backend (Firebase Auth +
-  Firestore) before taking real registrations or fees.
-- The admin panel has demo access only and no real security.
-- Certificate codes are computed in the browser. Issue them from the server for real use.
+## Run locally
+```bash
+npm install
+npm run dev
+npm run build
+npm run preview
+```
 
-## Layout
-`src/services/dataService.ts` data and seed · `src/pages/` screens · `src/components/` shared UI ·
-`src/lib/` language, routing, downloads · `src/styles.css` theme
+## Deploy to Vercel
+1. Import this GitHub repository in Vercel.
+2. Framework preset: **Vite**.
+3. Build command: `npm run build`.
+4. Output directory: `dist`.
+5. No environment variables are required for the public demo.
+
+## Production limitations — read before collecting data
+This repository is a **front-end prototype**, not an operational registration/payment system:
+- Data is stored in each visitor's own browser (`localStorage`); it is not shared with FYC organisers or other devices.
+- The public admin dashboard is disabled. Local demo access is available only on localhost.
+- Do not collect real student details, photos, guardian phone numbers, payment references or fees yet.
+- Demo exams, dates, fees, centres, notices and records must be reviewed and replaced with approved FYC information.
+- Real operation requires a shared backend (e.g. Firebase/Supabase), server-side authentication and role permissions, server-side roll generation, payment verification, audit logs, backups, privacy/consent controls and secure certificate verification.
+- Any payment instructions, official exam schedule, venue, result or social-welfare report must be confirmed by FYC before publication.
+
+## Structure
+- `src/pages/`: public pages
+- `src/services/dataService.ts`: prototype local data layer and sample content
+- `src/config.ts`: official contact details (currently placeholders)
+- `src/styles.css`: responsive design system
+- `public/`: PWA manifest, icon and service worker
