@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { db } from '../firebase';
 import { useApp, useData, today } from '../lib/app';
 import { Field, PageHead, Tabs } from '../components/ui';
 import { dataService, normalizeMobile, UPAZILAS, type EventItem, type NoticeCategory } from '../services/dataService';
@@ -56,6 +58,12 @@ function EventCard({ ev, expanded }: { ev: EventItem; expanded: boolean }) {
 export default function Events({ param }: { param: string }) {
   const { t, l, date } = useApp();
   const data = useData();
+  const [cloudEvents,setCloudEvents] = useState<EventItem[]>([]);
+  useEffect(()=>{
+    if(!db)return;
+    return onSnapshot(query(collection(db,'events'),where('active','==',true)),snap=>setCloudEvents(snap.docs.map(d=>({id:d.id,...d.data()} as EventItem))));
+  },[]);
+  const events = db ? cloudEvents : data.events;
   const [cat, setCat] = useState<NoticeCategory | 'all'>('all');
   const notices = data.notices.filter((n) => cat === 'all' || n.category === cat);
   return (
@@ -63,7 +71,7 @@ export default function Events({ param }: { param: string }) {
       <PageHead title={t('ইভেন্ট ও নোটিশ', 'Events & Notices')} sub={t('অনুষ্ঠান, কর্মশালা, নোটিশ ও গ্যালারি।', 'Ceremonies, workshops, notices and gallery.')} />
       <div className="wrap section">
         <h2>{t('অনুষ্ঠান ও কর্মশালা', 'Ceremonies & workshops')}</h2>
-        <div className="grid two">{data.events.map((e) => <EventCard key={e.id} ev={e} expanded={param === e.id} />)}</div>
+        <div className="grid two">{events.map((e) => <EventCard key={e.id} ev={e} expanded={param === e.id} />)}</div>
         <h2>{t('নোটিশ বোর্ড', 'Notice board')}</h2>
         <Tabs value={cat} onChange={setCat} items={[['all', t('সব', 'All')], ...(Object.entries(NOTICE_CATEGORIES) as [NoticeCategory, [string, string]][]).map(([k, v]) => [k, t(...v)] as [NoticeCategory, string])]} />
         <ul className="list card">
