@@ -7,9 +7,9 @@ export default function Info({ page }: { page: 'faq' | 'privacy' | 'terms' | 'co
   const todo = t('যোগ করা হবে', 'to be added');
   const faq = [
     [t('কে অংশ নিতে পারবে?', 'Who can take part?'), t('প্রতিটি পরীক্ষার কার্ডে উল্লেখিত শ্রেণির ফেনী জেলার শিক্ষার্থীরা।', 'Students of Feni district in the classes listed on each exam.')],
-    [t('প্রবেশপত্র কীভাবে পাব?', 'How do I get my admit card?'), t('“নিবন্ধন ও প্রবেশপত্র” পাতায় রোল বা অভিভাবকের মোবাইল দিয়ে খুঁজুন।', 'Search by roll or guardian mobile on the Register & Admit Card page.')],
-    [t('রোল নম্বর ভুলে গেলে?', 'I forgot my roll number.'), t('নিবন্ধনে দেওয়া মোবাইল নম্বর দিয়ে খুঁজুন।', 'Search with the mobile number used at registration.')],
-    [t('সনদ কীভাবে যাচাই করব?', 'How are certificates verified?'), t('ফলাফল পাতার “সনদ যাচাই” ট্যাবে কোডটি দিন।', 'Enter the code under Verify certificate on the Results page.')],
+    [t('পরীক্ষায় কীভাবে আবেদন করব?', 'How do I apply for an exam?'), t('পরীক্ষা নির্বাচন করে শিক্ষার্থীর তথ্য, মোবাইল Login ID ও পাসওয়ার্ড দিন। এরপর বিকাশ বা নগদের মাধ্যমে ফি পাঠিয়ে Transaction ID জমা দিন।', 'Choose an exam, enter student details, create a mobile-based login and submit your bKash/Nagad transaction details.')],
+    [t('পেমেন্ট দেওয়ার পর পরীক্ষা কখন খুলবে?', 'When can I access the exam after payment?'), t('অ্যাডমিন পেমেন্ট যাচাই করে অনুমোদন দিলে আপনার অ্যাকাউন্টে পরীক্ষা চালু হবে।', 'The exam becomes available in your account after an administrator verifies and approves the payment.')],
+    [t('আমার বর্তমান শ্রেণির পরীক্ষা কীভাবে দেখব?', 'How do I find exams for my class?'), t('পরীক্ষার তালিকায় শ্রেণি অনুযায়ী ফিল্টার করুন। শুধু আপনার শ্রেণির জন্য উন্মুক্ত পরীক্ষায় আবেদন করা যাবে।', 'Filter the exam catalogue by class. You can apply only to exams that include your current class.')],
   ];
   const title = { faq: t('সাধারণ জিজ্ঞাসা', 'FAQ'), privacy: t('গোপনীয়তা নীতি', 'Privacy Policy'), terms: t('সেবার শর্তাবলি', 'Terms of Service'), contact: t('যোগাযোগ', 'Contact') }[page];
   return (
@@ -18,9 +18,9 @@ export default function Info({ page }: { page: 'faq' | 'privacy' | 'terms' | 'co
       <div className="wrap section narrow stack">
         {page === 'faq' && faq.map(([q, a]) => <details key={q} className="card pad"><summary>{q}</summary><p>{a}</p></details>)}
         {page === 'privacy' && <div className="card pad">
-          <p>{t('নিবন্ধনের জন্য শিক্ষার্থীর নাম, প্রতিষ্ঠান, শ্রেণি, ছবি, অভিভাবকের মোবাইল ও পেমেন্ট রেফারেন্স নেওয়া হয়।', 'Registration collects the student’s name, school, class, photo, guardian mobile and payment reference.')}</p>
-          <p>{t('এই তথ্য শুধু পরীক্ষা পরিচালনা, প্রবেশপত্র, ফলাফল ও সনদের কাজে ব্যবহার হবে। বিক্রি বা বিজ্ঞাপনে ব্যবহার করা হবে না।', 'It is used only to run exams and issue admit cards, results and certificates. It is not sold or used for advertising.')}</p>
-          <p>{t('বর্তমান সংস্করণে তথ্য আপনার ব্রাউজারেই থাকে। তথ্য সংশোধন বা মুছতে FYC-এর সাথে যোগাযোগ করুন।', 'In this version, data stays in your browser. Contact FYC to correct or remove it.')}</p>
+          <p>{t('এই পোর্টাল Firebase Authentication ও Cloud Firestore ব্যবহার করে। আবেদন করার সময় শিক্ষার্থীর নাম, শ্রেণি, বিদ্যালয়, উপজেলা, মোবাইল নম্বর এবং পেমেন্টকারীর নাম, পেমেন্ট নম্বর ও Transaction ID সংরক্ষিত হয়।', 'This portal uses Firebase Authentication and Cloud Firestore. Applications store the student name, class, school, upazila, mobile number, payer name, sender number and transaction ID.')}</p>
+          <p>{t('তথ্য পরীক্ষা পরিচালনা, পেমেন্ট যাচাই, শিক্ষার্থী অ্যাকাউন্ট, পরীক্ষা ও ফলাফল ব্যবস্থাপনার জন্য ব্যবহৃত হয়। পেমেন্ট অনুমোদন এবং প্রশাসনিক কাজ কেবল অনুমোদিত অ্যাডমিন করতে পারেন।', 'Information is used for exam administration, payment verification, student accounts, exams and results. Payment approval and administrative actions are restricted to authorised administrators.')}</p>
+          <p>{t('আবেদন ও পরীক্ষাসংক্রান্ত তথ্য Firebase-এ কেন্দ্রীয়ভাবে সংরক্ষিত হয়। তথ্য সংশোধন বা অ্যাকাউন্ট-সংক্রান্ত সহায়তার জন্য FYC-এর সাথে যোগাযোগ করুন।', 'Application and exam records are stored centrally in Firebase. Contact FYC for corrections or account assistance.')}</p>
         </div>}
         {page === 'terms' && <div className="card pad">
           <ul className="checks">
