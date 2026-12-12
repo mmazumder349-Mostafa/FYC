@@ -3,7 +3,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppProvider, useApp, useRoute } from './lib/app';
 import { ORG } from './config';
-import { UPAZILAS } from './services/dataService';
+import { UPAZILAS, dataService } from './services/dataService';
 import Home from './pages/Home';
 import Exams, { ExamDetail } from './pages/Exams';
 import Register from './pages/Register';
@@ -45,6 +45,10 @@ function ProductionNotice({ kind }: { kind: 'registration' | 'results' }) {
 function App() {
   const { t, l, lang, setLang } = useApp(); const { page, param } = useRoute(); const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [page, param]);
+  useEffect(() => {
+    const timer = window.setInterval(() => dataService.publishDueExams(), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const nav: [string, string][] = [['home', t('হোম', 'Home')], ['exams', t('পরীক্ষা', 'Exams')], ['mock', t('মক টেস্ট', 'Mock Test')], ['events', t('ইভেন্ট', 'Events')], ['community', t('সমাজসেবা', 'Community')], ['admin', t('অ্যাডমিন', 'Admin')]];
   const current = page === 'exam' ? 'exams' : page;
   return <>
