@@ -37,6 +37,10 @@ service cloud.firestore {
     match /examContents/{examId} {
       allow read, write: if false;
     }
+    match /examAttempts/{attemptId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
     match /publicResults/{resultId} {
       allow read: if resource.data.published == true;
       allow write: if isAdmin();
