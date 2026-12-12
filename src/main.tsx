@@ -9,6 +9,7 @@ import Exams, { ExamDetail } from './pages/Exams';
 import Register from './pages/Register';
 import Mock from './pages/Mock';
 import Results from './pages/Results';
+import SeatPlan from './pages/SeatPlan';
 import Events from './pages/Events';
 import Admin from './pages/Admin';
 import Info from './pages/Info';
@@ -49,11 +50,11 @@ function App() {
     const timer = window.setInterval(() => dataService.publishDueExams(), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  const nav: [string, string][] = [['home', t('হোম', 'Home')], ['exams', t('পরীক্ষা', 'Exams')], ['mock', t('মক টেস্ট', 'Mock Test')], ['events', t('ইভেন্ট', 'Events')], ['community', t('সমাজসেবা', 'Community')], ['admin', t('অ্যাডমিন', 'Admin')]];
+  const nav: [string, string][] = [['home', t('হোম', 'Home')], ['exams', t('পরীক্ষা', 'Exams')], ['mock', t('মক টেস্ট', 'Mock Test')], ['seatplan', t('আসন বিন্যাস', 'Seat plan')], ['events', t('ইভেন্ট', 'Events')], ['community', t('সমাজসেবা', 'Community')], ['admin', t('অ্যাডমিন', 'Admin')]];
   const current = page === 'exam' ? 'exams' : page;
   return <>
     <header className="top no-print"><div className="wrap top-row"><Logo/><nav className={menu ? 'open' : ''} aria-label="Main">{nav.map(([id,label])=><a key={id} href={`#${id}`} aria-current={current===id?'page':undefined}>{label}</a>)}</nav><div className="row gap"><div className="lang" role="group" aria-label="Language"><button className={lang==='bn'?'on':''} aria-pressed={lang==='bn'} onClick={()=>setLang('bn')}>বাংলা</button><button className={lang==='en'?'on':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button></div><button className="burger" aria-expanded={menu} aria-label={t('মেনু','Menu')} onClick={()=>setMenu(!menu)}>{menu?'✕':'☰'}</button></div></div></header>
-    <main>{page==='exams'?<Exams/>:page==='exam'?<ExamDetail key={param} id={param}/>:page==='register'?((location.hostname==='localhost'||location.hostname==='127.0.0.1')?<Register param={param}/>:<ProductionNotice kind="registration"/>):page==='mock'?<Mock/>:page==='results'?((location.hostname==='localhost'||location.hostname==='127.0.0.1')?<Results/>:<ProductionNotice kind="results"/>):page==='events'?<Events key={param} param={param}/>:page==='community'?<Community/>:page==='admin'?<Admin/>:page==='faq'||page==='privacy'||page==='terms'||page==='contact'?<Info page={page}/>:<Home/>}</main>
+    <main>{page==='exams'?<Exams/>:page==='exam'?<ExamDetail key={param} id={param}/>:page==='register'?((location.hostname==='localhost'||location.hostname==='127.0.0.1')?<Register param={param}/>:<ProductionNotice kind="registration"/>):page==='mock'?<Mock/>:page==='seatplan'?<SeatPlan/>:page==='results'?((location.hostname==='localhost'||location.hostname==='127.0.0.1')?<Results/>:<ProductionNotice kind="results"/>):page==='events'?<Events key={param} param={param}/>:page==='community'?<Community/>:page==='admin'?<Admin/>:page==='faq'||page==='privacy'||page==='terms'||page==='contact'?<Info page={page}/>:<Home/>}</main>
     <footer className="no-print"><div className="wrap foot"><div><Logo/><p>{t('শিক্ষা, সমাজসেবা ও যুব উন্নয়নে একসাথে।','Together for education, community service and youth development.')}</p><p className="muted">{UPAZILAS.map(u=>l(u.name)).join(' · ')}</p></div><div><h4>{t('দ্রুত লিংক','Quick links')}</h4><a href="#faq">FAQ</a><a href="#privacy">{t('গোপনীয়তা নীতি','Privacy Policy')}</a><a href="#terms">{t('শর্তাবলি','Terms')}</a><a href="#contact">{t('যোগাযোগ','Contact')}</a></div><div><h4>{t('যোগাযোগ','Contact')}</h4><span>{l(ORG.address)}</span><span>{t('ফোন','Phone')}: {ORG.phone||t('যোগ করা হবে','to be added')}</span><span>{t('ইমেইল','Email')}: {ORG.email||t('যোগ করা হবে','to be added')}</span></div></div><div className="wrap copy">© 2026 Feni Youth Club (FYC). {t('সর্বস্বত্ব সংরক্ষিত।','All rights reserved.')} · {t('প্রদর্শিত তথ্য নমুনা।','Displayed information is sample content.')}</div></footer>
     <BottomNav current={current} t={t}/>
   </>;
