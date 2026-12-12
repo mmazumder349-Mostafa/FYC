@@ -141,7 +141,8 @@ exports.saveExam = onCall({ region: REGION }, async (request) => {
     throw new HttpsError('invalid-argument', 'Question JSON format is invalid.');
   }
   const ref = db.collection('exams').doc(id);
-  await ref.set({
+  const batch = db.batch();
+  batch.set(ref, {
     id, title: { bn: title, en: title }, summary: { bn: String(d.summary || ''), en: String(d.summary || '') },
     classMin, classMax, fee, examDate, regDeadline, time: String(d.time || '10:00'),
     subjects: ['general'], level: 'district', syllabus: [], rules: [], includes: [],
@@ -149,7 +150,8 @@ exports.saveExam = onCall({ region: REGION }, async (request) => {
     totalMarks: Number(d.totalMarks) || questions.length, active: d.active !== false,
     published: false, questionCount: questions.length, createdAt: FieldValue.serverTimestamp(),
   }, { merge: true });
-  await db.collection('examContents').doc(id).set({ questions, updatedAt: FieldValue.serverTimestamp() });
+  batch.set(db.collection('examContents').doc(id), { questions, updatedAt: FieldValue.serverTimestamp() });
+  await batch.commit();
   return { id };
 });
 
@@ -161,7 +163,7 @@ exports.saveFeaturedEvent = onCall({ region: REGION }, async (request) => {
   const description = cleanText(d.description, 1200);
   const date = cleanText(d.date, 10);
   await db.runTransaction(async (tx) => {
-    const existing = await db.collection('events').where('flagship', '==', true).get();
+    const existing = await tx.get(db.collection('events').where('flagship', '==', true));
     existing.docs.forEach((doc) => tx.update(doc.ref, { flagship: false }));
     tx.set(db.collection('events').doc(id), {
       id, title: { bn: title, en: title }, overview: { bn: description, en: description },
