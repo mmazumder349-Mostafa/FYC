@@ -1,11 +1,13 @@
 # Feni Youth Club — Firebase Portal
 
-FYC is a Firebase-first React portal. The production client reads published records from Cloud Firestore and uses Firebase Authentication, Cloud Functions, Cloud Storage and Firebase Hosting. There is no seeded/sample student, exam, result, payment, notice, gallery or event data and no browser-local application database.
+FYC is a Firebase-first React portal. **Firebase is the primary production host and platform**: Firebase Hosting serves the website, Cloud Firestore stores application data, Cloud Storage stores uploaded files, Firebase Authentication handles sign-in, and Cloud Functions run trusted server-side workflows.
 
 ## Firebase project
 - Project ID: `fycfeni-98f8d`
-- Web configuration is in `src/firebase.ts` as public client configuration; it is not an Admin SDK key.
+- Production website: https://fycfeni-98f8d.web.app
+- Alternate Firebase domain: https://fycfeni-98f8d.firebaseapp.com
 - Hosting serves the Vite production build from `dist/`.
+- Firebase Web configuration in `src/firebase.ts` is public client configuration, not an Admin SDK key.
 - Firestore and Storage security rules are versioned in this repository.
 
 ## Local development
@@ -13,6 +15,14 @@ FYC is a Firebase-first React portal. The production client reads published reco
 npm install
 npm run dev
 ```
+
+## Deploy to Firebase
+The primary deployment command builds the frontend and deploys Hosting and backend services:
+```bash
+npm run deploy:firebase
+```
+
+GitHub Actions also deploys Firebase Hosting, Firestore rules/indexes, Storage rules and Cloud Functions on pushes to `main` after the `FIREBASE_SERVICE_ACCOUNT` repository secret is configured. See [README-FIREBASE.md](README-FIREBASE.md).
 
 ## First-time Firebase setup
 1. In Firebase Console, enable Email/Password Authentication. Phone/SMS sign-in is not currently used by the student login form.
@@ -23,8 +33,7 @@ npm run dev
    `cd functions && npm install && npm run set-admin -- YOUR_AUTH_UID`
    Never commit a service-account JSON file, private key, OTP or password.
 6. Sign in to the admin portal and configure bKash and Nagad receiving numbers before accepting applications.
-7. Deploy rules, functions and hosting:
-   `npm run deploy:firebase`
+7. Deploy rules, functions and hosting using the command above.
 
 ## Firestore collections
 - `exams`: active public exam metadata; admin creates records and question content.
@@ -49,4 +58,4 @@ npm run dev
 - Public pages show empty states until FYC administrators publish verified content.
 
 ## Important
-Firebase Hosting configuration is committed, but the live deployment itself must be run from an authenticated Firebase CLI environment. Do not collect real applications until rules/functions are deployed, the first admin custom claim is set, and payment receiving numbers are configured.
+The Firebase Hosting configuration and deployment workflow are committed, but a successful live deployment still requires the Firebase service-account secret and a successful GitHub Actions run. Do not collect real applications until rules/functions are deployed, the first admin custom claim is set, and payment receiving numbers are configured. Firebase Storage is the intended file store; uploaded files must be protected by the committed Storage rules.
