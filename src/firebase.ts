@@ -2,6 +2,7 @@ import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getAuth, EmailAuthProvider, PhoneAuthProvider } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
+import { getFunctions } from 'firebase/functions';
 
 const env = import.meta.env;
 const required = ['VITE_FIREBASE_API_KEY','VITE_FIREBASE_AUTH_DOMAIN','VITE_FIREBASE_PROJECT_ID','VITE_FIREBASE_APP_ID'] as const;
@@ -20,5 +21,6 @@ export const firebaseApp: FirebaseApp | null = firebaseConfigured ? (getApps()[0
 export const auth = firebaseApp ? getAuth(firebaseApp) : null;
 export const db = firebaseApp ? getFirestore(firebaseApp) : null;
 export const storage = firebaseApp ? getStorage(firebaseApp) : null;
+export const functions = firebaseApp ? getFunctions(firebaseApp, 'asia-south1') : null;
 export { EmailAuthProvider, PhoneAuthProvider };
 export const firebaseSetupMessage = firebaseConfigured ? '' : `Firebase setup incomplete. Add: ${missing.join(', ')}`;

@@ -1,76 +1,57 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null;
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
     }
-
-    function isAdmin() {
-      return signedIn() && request.auth.token.admin == true;
-    }
-
-    function validOnlineRegistration() {
-      let data = request.resource.data;
-      return data.keys().hasAll([
-          'examId', 'nameBn', 'nameEn', 'cls', 'school', 'upazila',
-          'center', 'mobile', 'txn', 'source', 'createdAt'
-        ])
-        && data.keys().hasOnly([
-          'examId', 'nameBn', 'nameEn', 'cls', 'school', 'upazila',
-          'center', 'mobile', 'photoPath', 'txn', 'source', 'createdAt'
-        ])
-        && data.source == 'online'
-        && data.examId is string && data.examId.size() > 0 && data.examId.size() <= 100
-        && data.nameBn is string && data.nameBn.size() > 0 && data.nameBn.size() <= 120
-        && data.nameEn is string && data.nameEn.size() > 0 && data.nameEn.size() <= 120
-        && data.cls is int && data.cls >= 3 && data.cls <= 12
-        && data.school is string && data.school.size() > 0 && data.school.size() <= 200
-        && data.upazila is string && data.upazila.size() > 0 && data.upazila.size() <= 60
-        && data.center is string && data.center.size() > 0 && data.center.size() <= 100
-        && data.mobile is string && data.mobile.matches('^01[3-9][0-9]{8}$')
-        && data.txn is string && data.txn.size() >= 3 && data.txn.size() <= 100
-        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
-        && (!('photoPath' in data) || (data.photoPath is string && data.photoPath.size() <= 500));
-    }
-
     match /exams/{examId} {
-      allow read, write: if isAdmin();
-    }
-
-    match /publicExams/{examId} {
       allow read: if true;
       allow write: if isAdmin();
     }
-
-    // Result records contain student names and marks. Keep them private until a
-    // callable, rate-limited result-lookup endpoint is implemented.
-    match /publicResults/{resultId} {
-      allow read, write: if isAdmin();
+    match /events/{eventId} {
+      allow read: if resource.data.active == true;
+      allow write: if isAdmin();
     }
-
+    match /settings/{settingId} {
+      allow read: if settingId == 'payments';
+      allow write: if isAdmin();
+    }
     match /registrations/{registrationId} {
-      allow create: if validOnlineRegistration();
-      allow read, update, delete: if isAdmin();
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
     }
-
-    match /students/{studentId} {
+    match /paymentRequests/{paymentId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+    match /paymentTransactions/{transactionId} {
       allow read, write: if isAdmin();
     }
-
-    match /examMarks/{markId} {
-      allow read, write: if isAdmin();
+    match /examAccess/{accessId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
     }
-
+    match /examContents/{examId} {
+      allow read, write: if false;
+    }
+    match /publicResults/{resultId} {
+      allow read: if resource.data.published == true;
+      allow write: if isAdmin();
+    }
+    match /counters/{counterId} {
+      allow read, write: if false;
+    }
     match /notices/{noticeId} {
       allow read: if true;
       allow write: if isAdmin();
     }
-
     match /seatPlans/{seatId} {
       allow read: if true;
       allow write: if isAdmin();
     }
-
     match /{document=**} {
       allow read, write: if false;
     }

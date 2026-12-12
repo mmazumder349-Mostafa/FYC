@@ -1,121 +1,236 @@
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
-const { FieldPath, getFirestore, Timestamp } = require('firebase-admin/firestore');
+const { FieldPath, FieldValue, Timestamp, getFirestore } = require('firebase-admin/firestore');
 
 initializeApp();
 const db = getFirestore();
+const REGION = 'asia-south1';
 const PAGE_SIZE = 300;
-const PUBLIC_EXAM_FIELDS = [
-  'title', 'summary', 'subjects', 'level', 'classMin', 'classMax',
-  'regDeadline', 'examDate', 'time', 'durationMin', 'fee', 'totalMarks',
-  'syllabus', 'rules', 'includes',
-];
+const PUBLIC_EXAM_FIELDS = ['title','summary','subjects','level','classMin','classMax','regDeadline','examDate','time','durationMin','fee','totalMarks','syllabus','rules','includes','active','featured'];
 
-function pickPublicExamFields(exam) {
-  return Object.fromEntries(
-    PUBLIC_EXAM_FIELDS
-      .filter((key) => Object.prototype.hasOwnProperty.call(exam, key))
-      .map((key) => [key, exam[key]])
-  );
+function requireUser(request) {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  return request.auth.uid;
+}
+function requireAdmin(request) {
+  const uid = requireUser(request);
+  if (request.auth.token.admin !== true) throw new HttpsError('permission-denied', 'Admin access required.');
+  return uid;
+}
+function cleanText(value, max = 160) {
+  if (typeof value !== 'string') throw new HttpsError('invalid-argument', 'Invalid text field.');
+  const text = value.trim();
+  if (!text || text.length > max) throw new HttpsError('invalid-argument', 'A required text field is empty or too long.');
+  return text;
+}
+function validMobile(value) { return typeof value === 'string' && /^01[3-9][0-9]{8}$/.test(value); }
+function pickPublicExam(exam) {
+  return Object.fromEntries(PUBLIC_EXAM_FIELDS.filter((key) => Object.prototype.hasOwnProperty.call(exam, key)).map((key) => [key, exam[key]]));
 }
 
-/**
- * Publishes verified, scored candidates only. Contact numbers, payment IDs and
- * uploaded photos are deliberately excluded from the public result documents.
- */
+exports.submitApplication = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+  const uid = requireUser(request);
+  const d = request.data || {};
+  const examId = cleanText(d.examId, 100);
+  const name = cleanText(d.name, 120);
+  const school = cleanText(d.school, 200);
+  const upazila = cleanText(d.upazila, 60);
+  const cls = Number(d.currentClass);
+  const mobile = String(d.mobile || '').replace(/\D/g, '');
+  const payerName = cleanText(d.payerName, 120);
+  const provider = d.provider;
+  const senderMobile = String(d.senderMobile || '').replace(/\D/g, '');
+  const transactionId = cleanText(d.transactionId, 100).toUpperCase();
+  if (!Number.isInteger(cls) || cls < 3 || cls > 12 || !validMobile(mobile) || !validMobile(senderMobile)) {
+    throw new HttpsError('invalid-argument', 'Check the class and both mobile numbers.');
+  }
+  if (!['bkash', 'nagad'].includes(provider)) throw new HttpsError('invalid-argument', 'Choose bKash or Nagad.');
+
+  const examRef = db.collection('exams').doc(examId);
+  const userRef = db.collection('users').doc(uid);
+  const regRef = db.collection('registrations').doc(`${examId}_${uid}`);
+  const paymentRef = db.collection('paymentRequests').doc(`${examId}_${uid}`);
+  const txnRef = db.collection('paymentTransactions').doc(`${provider}_${transactionId}`);
+  const counterRef = db.collection('counters').doc(`exam_${examId}`);
+
+  return db.runTransaction(async (tx) => {
+    const [examSnap, userSnap, regSnap, paymentSnap, txnSnap, counterSnap] = await Promise.all([
+      tx.get(examRef), tx.get(userRef), tx.get(regRef), tx.get(paymentRef), tx.get(txnRef), tx.get(counterRef),
+    ]);
+    if (!examSnap.exists) throw new HttpsError('not-found', 'This exam is no longer available.');
+    const exam = examSnap.data();
+    const now = new Date().toISOString().slice(0, 10);
+    if (exam.active !== true || now > exam.regDeadline) throw new HttpsError('failed-precondition', 'Registration is closed.');
+    if (cls < Number(exam.classMin) || cls > Number(exam.classMax)) throw new HttpsError('permission-denied', 'This exam is not available for your current class.');
+    if (regSnap.exists || paymentSnap.exists) throw new HttpsError('already-exists', 'You have already applied for this exam.');
+    if (txnSnap.exists) throw new HttpsError('already-exists', 'This transaction ID has already been submitted.');
+    if (userSnap.exists && userSnap.data().mobile !== mobile) throw new HttpsError('failed-precondition', 'This account is already linked to another mobile number.');
+
+    const settingsSnap = await tx.get(db.collection('settings').doc('payments'));
+    const settings = settingsSnap.exists ? settingsSnap.data() : {};
+    const receiverNumber = settings[provider];
+    if (!validMobile(String(receiverNumber || ''))) throw new HttpsError('failed-precondition', 'The selected payment method is not configured yet.');
+    const sequence = Number(counterSnap.exists ? counterSnap.data().value : 1000) + 1;
+    const year = /^20\d{2}/.exec(String(exam.examDate || ''))?.[0] || String(new Date().getFullYear());
+    const roll = `FYC-${year}-${sequence}`;
+    const fee = Number(exam.fee);
+    if (!Number.isFinite(fee) || fee < 0) throw new HttpsError('failed-precondition', 'Invalid exam fee.');
+
+    tx.set(counterRef, { value: sequence, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(userRef, {
+      uid, name, mobile, currentClass: cls, school, upazila,
+      createdAt: userSnap.exists ? userSnap.data().createdAt : FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    tx.create(regRef, {
+      uid, examId, roll, name, currentClass: cls, school, upazila, mobile,
+      status: 'payment_pending', createdAt: FieldValue.serverTimestamp(),
+    });
+    tx.create(paymentRef, {
+      uid, examId, registrationId: regRef.id, roll, studentName: name, currentClass: cls,
+      fee, provider, receiverNumber, payerName, senderMobile, transactionId,
+      status: 'pending', createdAt: FieldValue.serverTimestamp(),
+    });
+    tx.create(txnRef, { uid, paymentId: paymentRef.id, createdAt: FieldValue.serverTimestamp() });
+    return { roll, paymentId: paymentRef.id, fee, status: 'pending' };
+  });
+});
+
+exports.reviewPayment = onCall({ region: REGION }, async (request) => {
+  requireAdmin(request);
+  const paymentId = cleanText(request.data?.paymentId, 200);
+  const decision = request.data?.decision;
+  const note = typeof request.data?.note === 'string' ? request.data.note.slice(0, 300) : '';
+  if (!['approved', 'rejected'].includes(decision)) throw new HttpsError('invalid-argument', 'Invalid decision.');
+  const paymentRef = db.collection('paymentRequests').doc(paymentId);
+  return db.runTransaction(async (tx) => {
+    const paymentSnap = await tx.get(paymentRef);
+    if (!paymentSnap.exists) throw new HttpsError('not-found', 'Payment request not found.');
+    const payment = paymentSnap.data();
+    if (payment.status !== 'pending') throw new HttpsError('failed-precondition', 'This payment has already been reviewed.');
+    const regRef = db.collection('registrations').doc(payment.registrationId);
+    const accessRef = db.collection('examAccess').doc(`${payment.examId}_${payment.uid}`);
+    tx.update(paymentRef, { status: decision, reviewedBy: request.auth.uid, reviewedAt: FieldValue.serverTimestamp(), reviewNote: note });
+    tx.update(regRef, { status: decision === 'approved' ? 'approved' : 'payment_rejected', paymentApproved: decision === 'approved' });
+    if (decision === 'approved') {
+      tx.set(accessRef, { uid: payment.uid, examId: payment.examId, registrationId: payment.registrationId, roll: payment.roll, class: payment.currentClass, active: true, grantedAt: FieldValue.serverTimestamp() });
+    } else {
+      tx.delete(accessRef);
+    }
+    return { status: decision, roll: payment.roll };
+  });
+});
+
+exports.saveExam = onCall({ region: REGION }, async (request) => {
+  requireAdmin(request);
+  const d = request.data || {};
+  const id = cleanText(d.id || `exam_${Date.now()}`, 100).replace(/[^a-zA-Z0-9_-]/g, '-');
+  const title = cleanText(d.title, 140);
+  const classMin = Number(d.classMin), classMax = Number(d.classMax), fee = Number(d.fee);
+  if (!Number.isInteger(classMin) || !Number.isInteger(classMax) || classMin < 3 || classMax > 12 || classMin > classMax || !Number.isFinite(fee) || fee < 0) {
+    throw new HttpsError('invalid-argument', 'Check class range and fee.');
+  }
+  const examDate = cleanText(d.examDate, 10), regDeadline = cleanText(d.regDeadline, 10);
+  const questions = Array.isArray(d.questions) ? d.questions.slice(0, 300) : [];
+  if (questions.some((q) => !q || typeof q.question !== 'string' || !Array.isArray(q.options) || q.options.length < 2 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length)) {
+    throw new HttpsError('invalid-argument', 'Question JSON format is invalid.');
+  }
+  const ref = db.collection('exams').doc(id);
+  await ref.set({
+    id, title: { bn: title, en: title }, summary: { bn: String(d.summary || ''), en: String(d.summary || '') },
+    classMin, classMax, fee, examDate, regDeadline, time: String(d.time || '10:00'),
+    durationMin: Math.min(300, Math.max(10, Number(d.durationMin) || 60)),
+    totalMarks: Number(d.totalMarks) || questions.length, active: d.active !== false,
+    published: false, questionCount: questions.length, createdAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  await db.collection('examContents').doc(id).set({ questions, updatedAt: FieldValue.serverTimestamp() });
+  return { id };
+});
+
+exports.saveFeaturedEvent = onCall({ region: REGION }, async (request) => {
+  requireAdmin(request);
+  const d = request.data || {};
+  const id = cleanText(d.id || `event_${Date.now()}`, 100).replace(/[^a-zA-Z0-9_-]/g, '-');
+  const title = cleanText(d.title, 160);
+  const description = cleanText(d.description, 1200);
+  const date = cleanText(d.date, 10);
+  await db.runTransaction(async (tx) => {
+    const existing = await db.collection('events').where('flagship', '==', true).get();
+    existing.docs.forEach((doc) => tx.update(doc.ref, { flagship: false }));
+    tx.set(db.collection('events').doc(id), {
+      id, title: { bn: title, en: title }, overview: { bn: description, en: description },
+      date, time: String(d.time || '10:00'), venue: { bn: String(d.venue || 'ফেনী'), en: String(d.venue || 'Feni') },
+      highlights: [], flagship: true, active: true, updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  });
+  return { id };
+});
+
+exports.savePaymentSettings = onCall({ region: REGION }, async (request) => {
+  requireAdmin(request);
+  const bkash = String(request.data?.bkash || '').replace(/\D/g, '');
+  const nagad = String(request.data?.nagad || '').replace(/\D/g, '');
+  if ((bkash && !/^01[3-9][0-9]{8}$/.test(bkash)) || (nagad && !/^01[3-9][0-9]{8}$/.test(nagad))) {
+    throw new HttpsError('invalid-argument', 'Enter valid Bangladeshi mobile numbers.');
+  }
+  await db.collection('settings').doc('payments').set({ bkash, nagad, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  return { saved: true };
+});
+
+exports.getMyExam = onCall({ region: REGION }, async (request) => {
+  const uid = requireUser(request);
+  const examId = cleanText(request.data?.examId, 100);
+  const [userSnap, accessSnap, examSnap, contentSnap] = await Promise.all([
+    db.collection('users').doc(uid).get(),
+    db.collection('examAccess').doc(`${examId}_${uid}`).get(),
+    db.collection('exams').doc(examId).get(),
+    db.collection('examContents').doc(examId).get(),
+  ]);
+  if (!userSnap.exists || !accessSnap.exists || accessSnap.data().active !== true || !examSnap.exists) {
+    throw new HttpsError('permission-denied', 'Payment approval is required for this exam.');
+  }
+  const cls = Number(userSnap.data().currentClass);
+  const exam = examSnap.data();
+  if (cls < Number(exam.classMin) || cls > Number(exam.classMax) || exam.active !== true) {
+    throw new HttpsError('permission-denied', 'This exam is not available for your current class.');
+  }
+  return { exam: pickPublicExam(exam), questions: contentSnap.exists ? contentSnap.data().questions : [] };
+});
+
+/** Scheduled result publisher uses bounded pages; never loads every candidate into memory. */
 async function publishExam(examDoc, publishedAt) {
   const exam = examDoc.data();
   const totalMarks = Number(exam.totalMarks);
   const writer = db.bulkWriter();
   let lastDocument = null;
-
   while (true) {
-    let query = db.collection('registrations')
-      .where('examId', '==', examDoc.id)
-      .orderBy(FieldPath.documentId())
-      .limit(PAGE_SIZE);
-
+    let query = db.collection('registrations').where('examId', '==', examDoc.id).orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
     if (lastDocument) query = query.startAfter(lastDocument);
-
     const page = await query.get();
     for (const registrationDoc of page.docs) {
       const registration = registrationDoc.data();
       const marks = Number(registration.marks);
-
-      const roll = typeof registration.roll === 'string' ? registration.roll.trim() : '';
-      const nameBn = typeof registration.nameBn === 'string' ? registration.nameBn.trim() : '';
-      const nameEn = typeof registration.nameEn === 'string' ? registration.nameEn.trim() : '';
-      const cls = Number(registration.cls);
-
-      if (
-        registration.verified !== true ||
-        registration.marks === null ||
-        registration.marks === undefined ||
-        !Number.isFinite(marks) ||
-        !Number.isFinite(totalMarks) ||
-        totalMarks <= 0 ||
-        marks < 0 ||
-        marks > totalMarks ||
-        !roll ||
-        (!nameBn && !nameEn) ||
-        !Number.isSafeInteger(cls) ||
-        cls < 3 ||
-        cls > 12
-      ) continue;
-
+      if (registration.status !== 'approved' || registration.paymentApproved !== true ||
+          registration.marks === null || registration.marks === undefined ||
+          !Number.isFinite(marks) || !Number.isFinite(totalMarks) || totalMarks <= 0 || marks < 0 || marks > totalMarks) continue;
       writer.set(db.collection('publicResults').doc(registrationDoc.id), {
-        published: true,
-        examId: examDoc.id,
-        roll,
-        nameBn,
-        nameEn,
-        cls,
-        school: String(registration.school || ''),
-        upazila: String(registration.upazila || ''),
-        marks,
-        totalMarks,
-        publishedAt,
+        examId: examDoc.id, roll: registration.roll, name: registration.name,
+        currentClass: registration.currentClass, school: registration.school,
+        marks, totalMarks, published: true, publishedAt,
       });
     }
-
     if (page.empty || page.size < PAGE_SIZE) break;
     lastDocument = page.docs[page.docs.length - 1];
   }
-
-  // Wait for all result documents before making the exam publicly visible.
   await writer.close();
-
-  const batch = db.batch();
-  batch.update(examDoc.ref, {
-    published: true,
-    publishedAt,
-    publishAt: null,
-  });
-  batch.set(db.collection('publicExams').doc(examDoc.id), {
-    ...pickPublicExamFields(exam),
-    published: true,
-    publishedAt,
-  }, { merge: true });
-  await batch.commit();
+  await examDoc.ref.update({ published: true, publishedAt, publishAt: null });
 }
-
 exports.publishScheduledResults = onSchedule({
-  schedule: 'every 1 minutes',
-  timeZone: 'Asia/Dhaka',
-  region: 'asia-south1',
-  timeoutSeconds: 540,
-  memory: '512MiB',
-  maxInstances: 1,
+  schedule: 'every 5 minutes', timeZone: 'Asia/Dhaka', region: REGION,
+  timeoutSeconds: 540, memory: '512MiB', maxInstances: 1,
 }, async () => {
   const now = Timestamp.now();
-
-  // A single-field query avoids an unnecessary composite-index dependency.
-  const dueExams = await db.collection('exams')
-    .where('publishAt', '<=', now)
-    .get();
-
-  for (const examDoc of dueExams.docs) {
-    if (examDoc.get('published') !== false) continue;
-    await publishExam(examDoc, now);
-  }
+  const due = await db.collection('exams').where('publishAt', '<=', now).get();
+  for (const doc of due.docs) if (doc.get('published') === false) await publishExam(doc, now);
 });
