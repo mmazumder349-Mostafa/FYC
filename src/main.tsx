@@ -34,6 +34,7 @@ function BottomNav({ current, t }: { current: string; t: (bn: string, en: string
   const items = [
     { id: 'home', label: t('হোম', 'Home'), icon: 'home' },
     { id: 'results', label: t('ফলাফল', 'Results'), icon: 'results' },
+    { id: 'seatplan', label: t('আসন', 'Seats'), icon: 'exams' },
     { id: 'community', label: t('সম্পর্কে', 'About'), icon: 'about' },
     { id: 'events', label: t('গ্যালারি', 'Gallery'), icon: 'gallery' },
   ];
