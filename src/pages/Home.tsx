@@ -1,6 +1,7 @@
 
 import { useState } from 'react';
 import { useCloudExams } from '../lib/cloudExams';
+import { db } from '../firebase';
 import { useApp, useData, go, statusOf, today } from '../lib/app';
 import { ExamCard, Tabs } from '../components/ui';
 import { SUBJECTS, UPAZILAS, type Subject, type Exam } from '../services/dataService';
