@@ -1,3 +1,16 @@
-node_modules
-dist
-dist-single
+node_modules/
+dist/
+dist-single/
+
+# Local environment files (keep the documented template).
+.env*
+!.env.example
+functions/.env*
+!functions/.env.example
+
+# Never commit Firebase Admin credentials or private keys.
+service-account*.json
+serviceAccount*.json
+**/service-account*.json
+**/serviceAccount*.json
+*.pem
