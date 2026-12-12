@@ -61,7 +61,7 @@ function Finder() {
     <div className="stack">
       <form className="card pad search no-print" onSubmit={submit}>
         <Field label={t('রোল নম্বর বা অভিভাবকের মোবাইল', 'Roll number or guardian mobile')} hint={t('নমুনা: FYC-1001 অথবা 01700000001', 'Sample: FYC-1001 or 01700000001')}>
-          <input required value={term} onChange={(e) => setTerm(e.target.value)} placeholder="FYC-2026-1001" />
+          <input required value={term} onChange={(e) => setTerm(e.target.value)} placeholder="FYC-YYYY-1001" />
         </Field>
         <button className="btn">{t('খুঁজুন', 'Find')}</button>
       </form>
