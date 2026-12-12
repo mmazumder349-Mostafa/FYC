@@ -73,3 +73,16 @@ The scheduled publisher checks every five minutes (Asia/Dhaka), processes regist
 Payments are manually verified by an Admin against the bKash/Nagad transaction details; this is not an automatic payment gateway. Do not accept real applications until Authentication, Firestore Rules, indexes and Functions are deployed, the Admin account is provisioned, and receiving numbers are configured in the Admin portal.
 
 The system uses paginated queries and transaction-based roll allocation, but 5,000–10,000 yearly applicants have not been load-tested. Run a controlled pilot before a large public launch. Password recovery is not yet self-service; account recovery must be handled securely by an Admin until a verified recovery channel is added.
+
+## GitHub-based Firebase deployment (recommended)
+
+The repository includes `.github/workflows/firebase-deploy.yml`. It deploys Firestore rules, indexes, Storage rules, and Cloud Functions after pushes to `main`, once the repository secret is configured. It can also provision the administrator account manually.
+
+Add these values under **GitHub → FYC repository → Settings → Secrets and variables → Actions → New repository secret**:
+
+- `FIREBASE_SERVICE_ACCOUNT`: the full JSON contents of a Firebase/GCP service-account key with permission to deploy to project `fycfeni-98f8d`. Keep this private; never commit the JSON file.
+- `ADMIN_PASSWORD`: a new administrator password of at least 12 characters. Do not reuse the password previously shared in chat.
+
+After adding `FIREBASE_SERVICE_ACCOUNT`, push to `main` to trigger Firebase deployment. To create/update the admin account, open **Actions → Firebase Deploy and Admin Provision → Run workflow**, select `provision_admin=true`, and run it. The admin login ID is `4405430`.
+
+The workflow deliberately skips Firebase deployment when the service-account secret is absent. Scheduled Cloud Functions may require the Firebase project to be on the Blaze plan and billing enabled.
