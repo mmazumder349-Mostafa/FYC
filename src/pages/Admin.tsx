@@ -66,6 +66,33 @@ function Overview() {
   );
 }
 
+function OfflineStudentForm() {
+  const { t } = useApp();
+  const { exams } = useData();
+  const [form, setForm] = useState({ examId: exams[0]?.id ?? '', nameBn: '', nameEn: '', school: '', cls: 6, upazila: UPAZILAS[0].id, center: CENTERS[0].id, mobile: '' });
+  const [saved, setSaved] = useState('');
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const r = dataService.addManualRegistration({ ...form, photo: '', txn: '' });
+    setSaved(r.roll);
+    setForm({ ...form, nameBn: '', nameEn: '', school: '', mobile: '' });
+  };
+  return <form className="card pad form" onSubmit={submit}>
+    <h3 className="wide">{t('অফলাইন পরীক্ষার্থী যুক্ত করুন', 'Add an offline candidate')}</h3>
+    <p className="muted wide">{t('কাগজে/অফলাইনে আবেদন করা শিক্ষার্থীকে এখানে যুক্ত করুন। রোল স্বয়ংক্রিয়ভাবে তৈরি হবে।', 'Add candidates who registered on paper. A roll number is generated automatically.')}</p>
+    <Field label={t('পরীক্ষা', 'Exam')}><select required value={form.examId} onChange={e=>setForm({...form,examId:e.target.value})}>{exams.map(x=><option key={x.id} value={x.id}>{x.title.bn}</option>)}</select></Field>
+    <Field label={t('নাম (বাংলা)', 'Name (Bangla)')}><input required value={form.nameBn} onChange={e=>setForm({...form,nameBn:e.target.value})}/></Field>
+    <Field label={t('নাম (ইংরেজি)', 'Name (English)')}><input required value={form.nameEn} onChange={e=>setForm({...form,nameEn:e.target.value})}/></Field>
+    <Field label={t('শিক্ষাপ্রতিষ্ঠান', 'School')}><input required value={form.school} onChange={e=>setForm({...form,school:e.target.value})}/></Field>
+    <Field label={t('শ্রেণি', 'Class')}><input required type="number" min="3" max="12" value={form.cls} onChange={e=>setForm({...form,cls:+e.target.value})}/></Field>
+    <Field label={t('উপজেলা', 'Upazila')}><select value={form.upazila} onChange={e=>setForm({...form,upazila:e.target.value})}>{UPAZILAS.map(x=><option key={x.id} value={x.id}>{x.name.bn}</option>)}</select></Field>
+    <Field label={t('পরীক্ষাকেন্দ্র', 'Centre')}><select value={form.center} onChange={e=>setForm({...form,center:e.target.value})}>{CENTERS.map(x=><option key={x.id} value={x.id}>{x.name.bn}</option>)}</select></Field>
+    <Field label={t('মোবাইল', 'Mobile')}><input required inputMode="tel" value={form.mobile} onChange={e=>setForm({...form,mobile:e.target.value})}/></Field>
+    {saved && <p className="notice-ok wide">{t('শিক্ষার্থী যুক্ত হয়েছে। রোল:', 'Candidate added. Roll:')} <b>{saved}</b></p>}
+    <div className="wide"><button className="btn">{t('শিক্ষার্থী যুক্ত করুন', 'Add candidate')}</button></div>
+  </form>;
+}
+
 function Students() {
   const { t, l, num } = useApp();
   const { registrations } = useData();
@@ -87,6 +114,7 @@ function Students() {
 
   return (
     <div className="stack">
+      <OfflineStudentForm />
       <div className="filters">
         <input aria-label={t('খুঁজুন', 'Search')} placeholder={t('রোল, নাম, মোবাইল…', 'Roll, name, mobile…')} value={q} onChange={(e) => setQ(e.target.value)} />
         <ExamSelect all value={exam} onChange={setExam} />
@@ -116,7 +144,7 @@ function Students() {
             {list.map((r) => (
               <tr key={r.roll}>
                 <td><b>{r.roll}</b></td>
-                <td>{t(r.nameBn, r.nameEn)}<small>{r.school}</small></td>
+                <td>{t(r.nameBn, r.nameEn)}<small>{r.school} · {r.source === 'offline' ? t('অফলাইন', 'Offline') : r.source === 'online' ? t('অনলাইন', 'Online') : t('নমুনা', 'Sample')}</small></td>
                 <td>{num(r.cls)}</td>
                 <td>{l(UPAZILAS.find((u) => u.id === r.upazila)?.name ?? L(r.upazila, r.upazila))}</td>
                 <td>{r.mobile}<small>{r.txn}</small></td>
