@@ -28,15 +28,3 @@ Then redeploy the Vercel project.
 
 ## Important status and limitations
 Firebase client initialization and security/deployment scaffolding are configured for this project, but the existing app data service is still browser-local; registration, marks entry, login, admin operations and public result pages have not yet been migrated to Firestore. The public registration, result and seat-plan routes remain disabled in production to avoid presenting local demo data as live records. Do not enter real student data yet. Scheduled Functions may require the Blaze billing plan and Cloud Scheduler billing. Phone auth also needs authorized domains and SMS configuration. Analytics is identified in the config, but no Analytics reporting code is enabled yet.
-
-## Student accounts, payments and capacity
-- Students use their mobile number as the login ID with a password. The client maps this login ID to a Firebase Email/Password identity; this flow does not use SMS OTP.
-- A student application creates a user profile, one registration per exam, and a payment request. A Firestore transaction allocates a per-exam roll number and reserves the transaction ID, so the app never scans all 5,000–10,000 applicants to assign rolls.
-- Admin approval is performed by a callable Cloud Function. Only then is an `examAccess` record granted. `getMyExam` checks both payment approval and the student's saved class before returning question content.
-- bKash and Nagad receiving numbers remain blank until an admin sets them. The system records a manual payment claim; it does not automatically verify a bank transaction or collect money.
-- Create the first admin account in Firebase Authentication, then set its `admin: true` custom claim from a trusted Admin SDK environment. Never add service-account JSON to GitHub.
-- The admin panel can create exams with class ranges, fees, deadlines and question JSON, review pending payments, set receiving numbers, and publish the next homepage initiative.
-- Firestore rules deny direct client writes to registrations, payments, access grants and exam content. These operations go through callable Functions.
-
-## Deploy
-Run `firebase deploy --only firestore:rules,functions` after reviewing the rules and confirming the Firebase project. Cloud Functions and scheduled publishing may require the Blaze billing plan. Add the Vercel environment variables from `.env.example` before enabling the public application form.
