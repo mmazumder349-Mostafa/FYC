@@ -287,6 +287,8 @@ exports.submitExam = onCall({ region: REGION }, async (request) => {
 async function publishExam(examDoc, publishedAt) {
   const exam = examDoc.data();
   const totalMarks = Number(exam.totalMarks);
+  const meritLimit = Math.min(500, Math.max(1, Number(exam.meritListLimit) || 10));
+  const meritByClass = new Map();
   const writer = db.bulkWriter();
   let lastDocument = null;
   while (true) {
@@ -304,12 +306,25 @@ async function publishExam(examDoc, publishedAt) {
         currentClass: registration.currentClass, school: registration.school,
         marks, totalMarks, published: true, publishedAt,
       });
+      const classKey = String(registration.currentClass);
+      const ranked = meritByClass.get(classKey) || [];
+      ranked.push({ roll: registration.roll, name: registration.name, school: registration.school || '', currentClass: registration.currentClass, marks, totalMarks, percentage: Math.round((marks / totalMarks) * 10000) / 100 });
+      ranked.sort((x, y) => y.marks - x.marks || String(x.roll).localeCompare(String(y.roll), 'en'));
+      if (ranked.length > meritLimit) ranked.length = meritLimit;
+      meritByClass.set(classKey, ranked);
     }
     if (page.empty || page.size < PAGE_SIZE) break;
     lastDocument = page.docs[page.docs.length - 1];
   }
+  for (const [classKey, students] of meritByClass.entries()) {
+    await db.collection('publicMeritLists').doc(`${examDoc.id}_${classKey}`).set({
+      examId: examDoc.id, examTitle: exam.title, currentClass: Number(classKey),
+      selectedCount: students.length, limit: meritLimit, students: students.map((student, index) => ({ ...student, rank: index + 1 })),
+      published: true, publishedAt,
+    });
+  }
   await writer.close();
-  await examDoc.ref.update({ published: true, publishedAt, publishAt: null });
+  await examDoc.ref.update({ published: true, publishedAt, publishAt: null, meritListsPublished: true });
 }
 exports.publishScheduledResults = onSchedule({
   schedule: 'every 5 minutes', timeZone: 'Asia/Dhaka', region: REGION,
