@@ -229,9 +229,9 @@ function Marks() {
   const pending = students.length - eligible.length;
   const importMarks = async (file?: File) => {
     if (!file) return;
-    const lines = (await file.text()).replace(/^\\uFEFF/, '').trim().split(/\\r?\\n/).map(line => line.split(',').map(cell => cell.trim().replace(/^"|"$/g, '')));
+    const lines = (await file.text()).replace(/^\uFEFF/, '').trim().split(/\r?\n/).map(line => line.split(',').map(cell => cell.trim().replace(/^"|"$/g, '')));
     if (lines.length < 2) { setImportMsg(t('CSV-তে কোনো নম্বরের সারি নেই।','No mark rows found in CSV.')); return; }
-    const headers = lines[0].map(x => x.toLowerCase().replace(/\\s+/g, ''));
+    const headers = lines[0].map(x => x.toLowerCase().replace(/\s+/g, ''));
     const ri = headers.findIndex(x => ['roll','rollnumber','রোল','রোলনম্বর'].includes(x));
     const mi = headers.findIndex(x => ['marks','mark','নম্বর','প্রাপ্তনম্বর'].includes(x));
     if (ri < 0 || mi < 0) { setImportMsg(t('CSV-তে Roll এবং Marks কলাম থাকতে হবে।','CSV must contain Roll and Marks columns.')); return; }
