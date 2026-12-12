@@ -20,6 +20,10 @@ export default function Apply() {
   const [success, setSuccess] = useState<{roll:string;fee:number;status:string}|null>(null);
   const [form, setForm] = useState({ examId:'', name:'', currentClass:'', school:'', upazila:'', mobile:'', password:'', confirm:'', provider:'bkash', payerName:'', senderMobile:'', transactionId:'' });
   const [myPayments, setMyPayments] = useState<any[]>([]);
+  const [activeExam, setActiveExam] = useState<any>(null);
+  const [answers, setAnswers] = useState<number[]>([]);
+  const [examResult, setExamResult] = useState<any>(null);
+  const [remaining, setRemaining] = useState(0);
   useEffect(() => {
     if (!db) return;
     const stop = onSnapshot(query(collection(db, 'exams'), where('active','==',true)), snap => setExams(snap.docs.map(d => ({id:d.id,...d.data()} as Exam))), e => setError(e.message));
@@ -31,6 +35,26 @@ export default function Apply() {
     if (!db || !user) { setMyPayments([]); return; }
     return onSnapshot(query(collection(db,'paymentRequests'), where('uid','==',user.uid), limit(20)), snap => setMyPayments(snap.docs.map(d=>({id:d.id,...d.data()}))));
   }, [user]);
+  useEffect(() => {
+    if (!activeExam?.expiresAt) return;
+    const updateTimer = () => setRemaining(Math.max(0, Math.floor((Date.parse(activeExam.expiresAt)-Date.now())/1000)));
+    updateTimer();
+    const timer = window.setInterval(updateTimer,1000);
+    return () => window.clearInterval(timer);
+  },[activeExam]);
+  const startExam = async (examId:string) => {
+    setBusy(true);setError('');setExamResult(null);
+    try { const result=await callable<any>('getMyExam')({examId});setActiveExam(result.data);setAnswers(result.data.questions.map(()=>-1)); }
+    catch(e:any){setError(e.message||'পরীক্ষা শুরু করা যায়নি।');}
+    finally{setBusy(false);}
+  };
+  const submitExam = async () => {
+    if(!activeExam)return;
+    setBusy(true);setError('');
+    try { const result=await callable<any>('submitExam')({examId:activeExam.exam.id,answers});setExamResult(result.data);setActiveExam(null); }
+    catch(e:any){setError(e.message||'উত্তর জমা দেওয়া যায়নি।');}
+    finally{setBusy(false);}
+  };
   const eligible = useMemo(()=>exams.filter(e=>Number(form.currentClass)>=e.classMin && Number(form.currentClass)<=e.classMax),[exams,form.currentClass]);
   const update = (key:string,value:string) => setForm(s=>({...s,[key]:value}));
   const loginId = (mobile:string) => `${cleanMobile(mobile)}@students.fyc.invalid`;
@@ -99,7 +123,9 @@ export default function Apply() {
           <div className="wide row gap"><button className="btn" disabled={busy}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':step===2&&mode==='login'?'লগইন করুন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
         </form>
       </div>}
-      {user&&<div className="card pad stack"><div className="row between"><h3>আমার পেমেন্টের অবস্থা</h3><div className="row gap"><button className="btn ghost sm" onClick={()=>{setSuccess(null);setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button><button className="btn ghost sm" onClick={logout}>লগআউট</button></div></div>{myPayments.map(p=><div key={p.id} className="row between"><span>{p.roll} · ৳{p.fee}</span><span className={p.status==='approved'?'pill-open':'pill-upcoming'}>{p.status==='approved'?'অনুমোদিত':p.status==='rejected'?'প্রত্যাখ্যাত':'যাচাই চলছে'}</span></div>)}{!myPayments.length&&<p className="muted">এখনো কোনো আবেদন নেই।</p>}</div>}
+      {user&&<div className="card pad stack"><div className="row between"><h3>আমার পেমেন্টের অবস্থা</h3><div className="row gap"><button className="btn ghost sm" onClick={()=>{setSuccess(null);setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button><button className="btn ghost sm" onClick={logout}>লগআউট</button></div></div>{myPayments.map(p=><div key={p.id} className="row between"><span>{p.roll} · ৳{p.fee}</span><span className={p.status==='approved'?'pill-open':'pill-upcoming'}>{p.status==='approved'?'অনুমোদিত':p.status==='rejected'?'প্রত্যাখ্যাত':'যাচাই চলছে'}</span>{p.status==='approved'&&<button className="btn sm" disabled={busy} onClick={()=>startExam(p.examId)}>পরীক্ষা শুরু করুন</button>}</div>)}{!myPayments.length&&<p className="muted">এখনো কোনো আবেদন নেই।</p>}</div>}
+      {examResult&&<div className="notice-ok"><strong>পরীক্ষা জমা হয়েছে!</strong> সঠিক উত্তর {examResult.correct}/{examResult.total} · প্রাপ্ত নম্বর {examResult.marks}/{examResult.totalMarks}</div>}
+      {activeExam&&<div className="card pad stack exam-runner"><div className="row between"><h2>{activeExam.exam.title?.bn||activeExam.exam.title?.en||'পরীক্ষা'}</h2><span className="pill pill-upcoming">{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</span></div>{activeExam.questions.map((q:any,i:number)=><fieldset className="question-block" key={i}><legend>{i+1}. {q.question}</legend>{q.options.map((option:string,j:number)=><label className="answer-option" key={j}><input type="radio" name={'question-'+i} checked={answers[i]===j} onChange={()=>setAnswers(prev=>prev.map((v,k)=>k===i?j:v))}/>{option}</label>)}</fieldset>)}<button className="btn lg" disabled={busy||remaining===0} onClick={submitExam}>উত্তর জমা দিন</button></div>}
       <p className="muted">সহায়তা: official.fyc2021@gmail.com · WhatsApp +880 1328-791850</p>
     </div>
   </>;
