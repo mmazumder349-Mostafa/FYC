@@ -7,7 +7,7 @@ import { Field, PageHead } from '../components/ui';
 
 const call = (name:string) => httpsCallable(functions!,name);
 export default function AdminPortal(){
- const [user,setUser]=useState<User|null>(null),[admin,setAdmin]=useState(false),[adminId,setAdminId]=useState(''),[password,setPassword]=useState('');
+ const [user,setUser]=useState<User|null>(null),[admin,setAdmin]=useState(false),[adminId,setAdminId]=useState('4405430'),[password,setPassword]=useState('');
  const [payments,setPayments]=useState<any[]>([]),[settings,setSettings]=useState({bkash:'',nagad:''}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[tab,setTab]=useState('payments');
  const [lastPaymentDoc,setLastPaymentDoc]=useState<any>(null),[hasMore,setHasMore]=useState(false),[savedExamId,setSavedExamId]=useState('');
  const [exam,setExam]=useState({id:'',title:'',classMin:'3',classMax:'8',fee:'100',examDate:'',regDeadline:'',publishAt:'',time:'10:00',durationMin:'60',questions:'[]',meritListLimit:'10'});
