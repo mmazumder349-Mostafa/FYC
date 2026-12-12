@@ -66,3 +66,41 @@ input,select,textarea{background:#fff;color:#17233b;border-color:#dce3ed}
 .notice-ok,.notice-warn{background:#fff;color:#33435e;border-color:#dfe6f1}
 .ph,.ph-1,.ph-2,.ph-3{background:#fff;color:#5d6d84;border:1px solid #e5eaf2}
 .spotlight{border-block:1px solid #e5eaf2}
+
+
+/* FYC light theme: all main surfaces white, navy text and restrained blue accents. */
+:root{--bg:#fff;--card:#fff;--fg:#17243b;--muted:#68778e;--line:#e3e9f2;--brand:#2463eb;--brand-fg:#fff;--soft:#f3f6fb;--accent:#c58b21;--accent-soft:#fff7e7;--danger:#c7354c;--danger-soft:#fff0f2;--blue:#245fb8;--blue-soft:#edf4ff;--hero:#fff;--hero-fg:#17243b;--shadow:0 8px 26px rgba(23,45,82,.07);color-scheme:light}
+:root[data-theme="light"]{--bg:#fff;--card:#fff;--fg:#17243b;--muted:#68778e;--line:#e3e9f2;--soft:#f3f6fb;--hero:#fff;--hero-fg:#17243b}
+body{background:#fff;color:#17243b}
+header.top{background:rgba(255,255,255,.96);border-bottom:1px solid #e3e9f2;box-shadow:0 3px 16px rgba(23,45,82,.045)}
+.logo{color:#18345f}.logo small{color:#6b7890}
+.top nav a{color:#34445e}.top nav a:hover,.top nav a[aria-current]{background:#edf3ff;color:#1c59d5}
+.lang{background:#f4f7fc;border-color:#e1e7f0}.lang button{color:#53627b}
+.burger{background:#fff;color:#203654;border-color:#dfe6f1}
+.hero{background:#fff;color:#17243b;border-bottom:1px solid #e8edf4}.hero:before{display:none}
+.hero .eyebrow{color:#2463eb}.hero p{color:#607089}.hero-trust{color:#526783}
+.hero-visual{background:linear-gradient(145deg,#f7faff,#edf3ff);border:1px solid #e0e8f6;border-radius:24px}
+.hero-visual-mark{color:#2059c5;text-shadow:none}.hero-visual-caption{color:#526582}
+.hero-floating{background:#fff;color:#25416d;border:1px solid #e0e8f5;box-shadow:0 8px 24px rgba(25,60,120,.08)}
+.hero-location{color:#64748b;border-color:#e6ebf2}
+.feature-tile,.card,.ticket,.mock-card,.event,.list,.table-wrap,.spotlight,.community-intro,.exam-banner,.quiz-bar,.question,.option,.ph{background:#fff;color:#17243b}
+.feature-tile{border-color:#e3e9f2;box-shadow:0 7px 20px rgba(23,45,82,.05)}
+.feature-tile small,.community-intro p{color:#68778e}
+.spotlight{border-block:1px solid #e3e9f2}
+.exam-banner{color:#245fc9;border-bottom:1px solid #e5eaf2}
+.sub-math,.sub-iq,.sub-science,.sub-english,.sub-general{background:#fff;color:#245fc9}
+.level{background:#f3f6fb;color:#43536c}
+.chip{background:#f1f5fb;color:#334b70}
+.pill-open,.tag-routine,.pill-closed,.tag-general,.pill-upcoming,.pill-gold,.tag-seat,.pill-results,.tag-result{background:#f1f5fb;color:#43536c}
+.notice-ok,.notice-warn{background:#fff;color:#33435e;border-color:#dfe6f1}
+.option.picked,.option.right,.option.wrong{background:#fff}
+.stats b,.timer{color:#245fc9}
+footer{background:#fff;color:#33435e;border-top:1px solid #e3e9f2}
+footer .logo{color:#18345f}footer .foot a{color:#245fc9}footer .copy{border-color:#e3e9f2;color:#718096}
+.mobile-dock{background:rgba(255,255,255,.97);border-color:#e0e6f0;box-shadow:0 10px 30px rgba(23,42,76,.13)}
+.mobile-dock a{color:#68758a}.mobile-dock a.active{color:#245ed0}.mobile-dock a.active .dock-icon{background:#eaf1ff;color:#245ed0;box-shadow:none}
+input,select,textarea{background:#fff;color:#17243b;border-color:#dce3ed}
+.seat-result{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.seat-result>div{display:flex;flex-direction:column;gap:4px;background:#f6f8fc;border:1px solid #e6ebf3;border-radius:12px;padding:14px}
+.seat-result small{color:#68778e}.seat-result strong{color:#18345f}
+@media(max-width:520px){.seat-result{grid-template-columns:1fr}}
