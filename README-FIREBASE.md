@@ -4,7 +4,7 @@ Configured Firebase project: `fycfeni-98f8d`.
 
 ## Web app configuration
 
-The Firebase Web configuration is included as a client-side default in `src/firebase.ts`. These values identify the Firebase web app; they are not Admin SDK credentials. They may also be overridden with Vercel environment variables:
+The Firebase Web configuration is included as a client-side default in `src/firebase.ts`. These values identify the Firebase web app; they are not Admin SDK credentials. They may also be overridden with build-time environment variables:
 
 - `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_AUTH_DOMAIN=fycfeni-98f8d.firebaseapp.com`
@@ -34,20 +34,20 @@ npm run set-admin
 unset ADMIN_PASSWORD
 ```
 
-Use a new, unique password of at least 12 characters. The script does not print or store the password in Git. It creates `4405430@admins.fyc.invalid` if it does not exist, updates the password if it does, and sets the Admin custom claim. After provisioning, sign in at `https://fycfeni.vercel.app/#staff-portal` using the numeric Admin ID and the password entered locally.
+Use a new, unique password of at least 12 characters. The script does not print or store the password in Git. It creates `4405430@admins.fyc.invalid` if it does not exist, updates the password if it does, and sets the Admin custom claim. After provisioning, sign in at `https://fycfeni-98f8d.web.app/#staff-portal` using the numeric Admin ID and the password entered locally.
 
 Never add service-account JSON, Admin passwords, or other credentials to GitHub, Vercel client-side variables, or the browser bundle.
 
 ## Deploy Firebase backend
 
-From the repository root, authenticate the Firebase CLI with an account authorized for project `fycfeni-98f8d`, then run:
+Firebase Hosting is the primary production host for FYC. The production site URL is `https://fycfeni-98f8d.web.app` (and `https://fycfeni-98f8d.firebaseapp.com`). From the repository root, authenticate the Firebase CLI with an account authorized for project `fycfeni-98f8d`, then run:
 
 ```bash
 firebase use fycfeni-98f8d
 firebase deploy --only firestore:rules,firestore:indexes,storage,functions
 ```
 
-The Cloud Functions and scheduled result publisher can require the Firebase Blaze billing plan and enabled billing. Review Firebase usage and billing before enabling production traffic. The root script `npm run deploy:firebase` also builds the web app and deploys Firebase Hosting; it is not required when Vercel is the web host.
+The Cloud Functions and scheduled result publisher can require the Firebase Blaze billing plan and enabled billing. Review Firebase usage and billing before enabling production traffic. The root script `npm run deploy:firebase` builds the web app and deploys Firebase Hosting together with the Firebase backend.
 
 ## Firestore collections and workflows
 
@@ -76,13 +76,13 @@ The system uses paginated queries and transaction-based roll allocation, but 5,0
 
 ## GitHub-based Firebase deployment (recommended)
 
-The repository includes `.github/workflows/firebase-deploy.yml`. It deploys Firestore rules, indexes, Storage rules, and Cloud Functions after pushes to `main`, once the repository secret is configured. It can also provision the administrator account manually.
+The repository includes `.github/workflows/firebase-deploy.yml`. It builds the React/Vite frontend and deploys Firebase Hosting, Firestore rules/indexes, Storage rules, and Cloud Functions after pushes to `main`, once the repository secret is configured. It can also provision the administrator account manually.
 
 Add these values under **GitHub → FYC repository → Settings → Secrets and variables → Actions → New repository secret**:
 
 - `FIREBASE_SERVICE_ACCOUNT`: the full JSON contents of a Firebase/GCP service-account key with permission to deploy to project `fycfeni-98f8d`. Keep this private; never commit the JSON file.
 - `ADMIN_PASSWORD`: a new administrator password of at least 12 characters. Do not reuse the password previously shared in chat.
 
-After adding `FIREBASE_SERVICE_ACCOUNT`, push to `main` to trigger Firebase deployment. To create/update the admin account, open **Actions → Firebase Deploy and Admin Provision → Run workflow**, select `provision_admin=true`, and run it. The admin login ID is `4405430`.
+After adding `FIREBASE_SERVICE_ACCOUNT`, push to `main` to trigger Firebase Hosting and backend deployment. The public website will be served from `https://fycfeni-98f8d.web.app`. To create/update the admin account, open **Actions → Firebase Deploy and Admin Provision → Run workflow**, select `provision_admin=true`, and run it. The admin login ID is `4405430`.
 
 The workflow fails visibly when the service-account secret is absent; a green run must not be mistaken for a completed Firebase deployment. Scheduled Cloud Functions may require the Firebase project to be on the Blaze plan and billing enabled.
