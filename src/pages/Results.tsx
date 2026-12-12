@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useApp, useData, today } from '../lib/app';
 import { DocActions, Field, PageHead, Tabs } from '../components/ui';
 import { certificatePng } from '../lib/files';
@@ -57,15 +57,32 @@ export default function Results() {
   const [tab, setTab] = useState<'result' | 'verify'>('result');
   const [term, setTerm] = useState('');
   const [asked, setAsked] = useState('');
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
   const submit = (e: FormEvent) => { e.preventDefault(); setAsked(term.trim()); };
   const found = !asked ? null : tab === 'result' ? dataService.result(asked) : dataService.verifyCertificate(asked);
   const reg = asked && tab === 'result' ? data.registrations.find((r) => r.roll === normalizeRoll(asked)) : null;
   const published = data.exams.filter((e) => e.published);
+  const scheduled = data.exams.filter((e) => !e.published && e.publishAt);
 
   return (
     <>
       <PageHead title={t('ফলাফল ও সনদ', 'Results & Certificates')} sub={published.length ? `${t('প্রকাশিত', 'Published')}: ${published.map((e) => l(e.title)).join(', ')}` : t('এখনো কোনো ফল প্রকাশিত হয়নি।', 'No results published yet.')} />
       <div className="wrap section narrow">
+        {scheduled.map(exam => {
+          const left = Math.max(0, Date.parse(exam.publishAt!) - now);
+          return <div key={exam.id} className="card pad stack">
+            <span className="pill pill-upcoming">{t('ফল প্রকাশের কাউন্টডাউন', 'Result release countdown')}</span>
+            <h3>{l(exam.title)}</h3>
+            <div className="stats">
+              <div><b>{Math.floor(left/86400000)}</b><span>{t('দিন', 'Days')}</span></div>
+              <div><b>{Math.floor((left%86400000)/3600000)}</b><span>{t('ঘণ্টা', 'Hours')}</span></div>
+              <div><b>{Math.floor((left%3600000)/60000)}</b><span>{t('মিনিট', 'Minutes')}</span></div>
+              <div><b>{Math.floor((left%60000)/1000)}</b><span>{t('সেকেন্ড', 'Seconds')}</span></div>
+            </div>
+            <p className="muted">{t('নির্ধারিত সময়ে ফল প্রকাশিত হবে—ডেমো সংস্করণে সাইট খোলা থাকতে হবে।', 'Results release at the scheduled time; in this demo, the site must remain open.')}</p>
+          </div>;
+        })}
         <div className="no-print"><Tabs value={tab} onChange={(v) => { setTab(v); setTerm(''); setAsked(''); }} items={[['result', t('ফলাফল খুঁজুন', 'Search result')], ['verify', t('সনদ যাচাই', 'Verify certificate')]]} /></div>
         <form className="card pad search no-print" onSubmit={submit}>
           <Field label={tab === 'result' ? t('রোল নম্বর', 'Roll number') : t('সনদের যাচাই কোড', 'Certificate verification code')} hint={tab === 'result' ? t('নমুনা: FYC-1001', 'Sample: FYC-1001') : t('সনদের নিচে লেখা কোড', 'The code printed at the bottom of the certificate')}>
