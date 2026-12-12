@@ -12,7 +12,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /events/{eventId} {
-      allow read: if true;
+      allow read: if resource.data.active == true || isAdmin();
       allow write: if isAdmin();
     }
     match /settings/{settingId} {
