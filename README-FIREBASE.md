@@ -21,5 +21,10 @@ Then redeploy the Vercel project.
 3. Install Firebase CLI and deploy rules/functions: `firebase deploy --only firestore:rules,storage,functions`.
 4. Set admin custom claims only from a trusted Admin SDK environment. Never put service-account credentials in the browser or repository.
 
+## Expected Firestore data shape for scheduled results
+- `exams/{examId}`: must include `published: false`, a Firestore Timestamp in `publishAt`, and the public exam fields such as `title`, `examDate`, and `totalMarks`.
+- `registrations/{registrationId}`: must include `examId`, `verified`, `roll`, `nameBn`, `nameEn`, `cls`, `school`, `upazila`, and numeric `marks`.
+- The scheduled function copies only verified candidates with valid marks into `publicResults`. It intentionally excludes mobile numbers, payment transaction IDs, and photos. Public result documents are not readable until the associated `publicExams/{examId}` document is marked published.
+
 ## Important status and limitations
-Firebase client initialization is configured for this project, but the existing app data service is still browser-local until Firestore repository migration is completed and verified. Do not enter real student data yet. The scheduled function expects exam documents in `exams` with boolean `published` and Timestamp `publishAt` fields. Scheduled Functions may require the Blaze billing plan and Cloud Scheduler billing. Phone auth also needs authorized domains and SMS configuration. Analytics is identified in the config, but no Analytics reporting code is enabled yet.
+Firebase client initialization and security/deployment scaffolding are configured for this project, but the existing app data service is still browser-local; registration, marks entry, login, admin operations and public result pages have not yet been migrated to Firestore. The public registration, result and seat-plan routes remain disabled in production to avoid presenting local demo data as live records. Do not enter real student data yet. Scheduled Functions may require the Blaze billing plan and Cloud Scheduler billing. Phone auth also needs authorized domains and SMS configuration. Analytics is identified in the config, but no Analytics reporting code is enabled yet.
