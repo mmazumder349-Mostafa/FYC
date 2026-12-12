@@ -402,11 +402,11 @@ export const dataService = {
   /** Ranks are within the same exam and class category. Ties share a rank. */
   result(roll: string): Result | null {
     const reg = load().registrations.find((r) => r.roll === normalizeRoll(roll));
-    if (!reg || reg.marks === null) return null;
+    if (!reg || !reg.verified || reg.marks === null) return null;
     const ex = this.exam(reg.examId);
     if (!ex || !ex.published) return null;
     const cat = categoryOf(reg.cls).id;
-    const peers = load().registrations.filter((r) => r.examId === reg.examId && r.marks !== null && categoryOf(r.cls).id === cat);
+    const peers = load().registrations.filter((r) => r.examId === reg.examId && r.verified && r.marks !== null && categoryOf(r.cls).id === cat);
     const rank = (set: Registration[]) => 1 + set.filter((r) => r.marks! > reg.marks!).length;
     const percent = Math.round((reg.marks / ex.totalMarks) * 100);
     return {
