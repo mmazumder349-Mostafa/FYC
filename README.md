@@ -47,6 +47,7 @@ npm run dev
 - `events`, `notices`, `questionBank`, `mockSets`, `gallery`, `seatPlans`: published portal content.
 - `publicResults`: records made public only by scheduled result publication.
 - `settings/payments`: public receiving numbers configured by an admin.
+- `settings/registration`: public on/off flag. Students can submit an application only while an admin sets `open: true`.
 - `counters/roll_YYYY`: transactional year-wide roll allocation.
 
 ## Scale and security

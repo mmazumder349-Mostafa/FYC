@@ -66,6 +66,7 @@ Do not deploy Firebase Hosting for this architecture. The website is deployed by
 - `examAttempts/{examId_uid}`: server-timed attempt and server-graded result.
 - `counters/roll_YYYY`: transactionally allocates unique annual roll numbers.
 - `settings/payments`: public receiving numbers, writable only by Admin.
+- `settings/registration`: registration switch (`open: true|false`), readable by everyone and writable only by Admin. Registration is closed until an Admin turns it on from the registration tab of `#staff-portal`.
 - `publicResults/{registrationId}`: result records published by the scheduled publisher.
 - `publicMeritLists/{examId_class}`: class-wise top-N merit list, with N controlled by Admin.
 
