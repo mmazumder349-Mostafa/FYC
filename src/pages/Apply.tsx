@@ -4,6 +4,7 @@ import { collection, onSnapshot, query, where, limit, doc } from 'firebase/fires
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../firebase';
 import { Field, PageHead } from '../components/ui';
+import { localRegistrationOpen } from '../lib/registration';
 
 type Exam = { id: string; title: { bn?: string; en?: string } | string; classMin: number; classMax: number; fee: number; examDate: string; regDeadline: string; active: boolean };
 const callable = <T,>(name: string) => httpsCallable<Record<string, unknown>, T>(functions!, name);
@@ -25,12 +26,12 @@ export default function Apply() {
   const [examResult, setExamResult] = useState<any>(null);
   const [remaining, setRemaining] = useState(0);
   // Registration is closed until an admin turns it on in settings/registration.
-  const [regOpen, setRegOpen] = useState(false);
+  const [regOpen, setRegOpen] = useState(localRegistrationOpen());
   useEffect(() => {
     if (!db) return;
     const stop = onSnapshot(query(collection(db, 'exams'), where('active','==',true)), snap => setExams(snap.docs.map(d => ({id:d.id,...d.data()} as Exam))), e => setError(e.message));
     const stopSettings = onSnapshot(doc(db, 'settings', 'payments'), snap => { if(snap.exists()) setSettings({bkash:snap.data().bkash||'',nagad:snap.data().nagad||''}); });
-    const stopRegistration = onSnapshot(doc(db, 'settings', 'registration'), snap => setRegOpen(Boolean(snap.exists() && snap.data().open === true)), e => setError(e.message));
+    const stopRegistration = onSnapshot(doc(db, 'settings', 'registration'), snap => setRegOpen(Boolean(snap.exists() && snap.data().open === true) || localRegistrationOpen()), e => setError(e.message));
     const stopAuth = auth ? onAuthStateChanged(auth, setUser) : () => {};
     return () => { stop(); stopSettings(); stopRegistration(); stopAuth(); };
   }, []);
