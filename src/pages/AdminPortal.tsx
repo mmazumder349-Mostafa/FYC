@@ -4,45 +4,60 @@ import { collection, onSnapshot, orderBy, query, limit, doc, getDocs, setDoc, st
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../firebase';
 import { Field, PageHead } from '../components/ui';
+import { cleanLoginId as loginId, clearLocalAdmin, getLocalAdmin, isLocalAdmin, setLocalAdmin } from '../config/admin';
+import { localRegistrationOpen, setLocalRegistrationOpen } from '../lib/registration';
 
 const call = (name: string) => httpsCallable(functions!, name);
-/**
- * Login ID: Bengali or Latin letters and digits.
- * Spaces, dashes and full stops are ignored. The result maps to `<id>@admins.fyc.invalid`.
- */
-const loginId = (v: string) => v
-  .replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
-  .replace(/[-\s._]/g, '')
-  .toLowerCase();
 
 export default function AdminPortal() {
   const [user, setUser] = useState<User | null>(null), [admin, setAdmin] = useState(false), [adminId, setAdminId] = useState(''), [password, setPassword] = useState('');
   const [payments, setPayments] = useState<any[]>([]), [settings, setSettings] = useState({ bkash: '', nagad: '' }), [error, setError] = useState(''), [busy, setBusy] = useState(false), [tab, setTab] = useState('payments');
   const [lastPaymentDoc, setLastPaymentDoc] = useState<any>(null), [hasMore, setHasMore] = useState(false), [savedExamId, setSavedExamId] = useState('');
-  const [regOpen, setRegOpen] = useState(false), [regBusy, setRegBusy] = useState(false);
+  const [regOpen, setRegOpen] = useState(localRegistrationOpen()), [regBusy, setRegBusy] = useState(false);
+  /** Temporary local admin session (no Firebase user). See src/config/admin.ts. */
+  const [localAdmin, setLocalAdminState] = useState(getLocalAdmin);
+  const signedIn = Boolean(localAdmin) || Boolean(user && admin);
   const [exam, setExam] = useState({ id: '', title: '', classMin: '3', classMax: '8', fee: '100', examDate: '', regDeadline: '', publishAt: '', time: '10:00', durationMin: '60', questions: '[]', meritListLimit: '10' });
   const [event, setEvent] = useState({ title: '', description: '', date: '', time: '10:00', venue: 'ফেনী' });
 
   useEffect(() => auth ? onAuthStateChanged(auth, async u => { setUser(u); setAdmin(false); if (u) { const token = await u.getIdTokenResult(true); setAdmin(token.claims.admin === true); } }) : undefined, []);
-  useEffect(() => { if (!db || !admin) return; return onSnapshot(query(collection(db, 'paymentRequests'), where('status', '==', 'pending'), orderBy('createdAt', 'desc'), limit(100)), s => { setPayments(s.docs.map(d => ({ id: d.id, ...d.data() }))); setLastPaymentDoc(s.docs[s.docs.length - 1] || null); setHasMore(s.size === 100); }, e => setError(e.message)); }, [admin]);
+  useEffect(() => { if (!db || !signedIn) return; return onSnapshot(query(collection(db, 'paymentRequests'), where('status', '==', 'pending'), orderBy('createdAt', 'desc'), limit(100)), s => { setPayments(s.docs.map(d => ({ id: d.id, ...d.data() }))); setLastPaymentDoc(s.docs[s.docs.length - 1] || null); setHasMore(s.size === 100); }, e => setError(e.message)); }, [signedIn]);
   const loadMore = async () => { if (!db || !lastPaymentDoc) return; setBusy(true); try { const page = await getDocs(query(collection(db, 'paymentRequests'), where('status', '==', 'pending'), orderBy('createdAt', 'desc'), startAfter(lastPaymentDoc), limit(100))); setPayments(prev => [...prev, ...page.docs.map(d => ({ id: d.id, ...d.data() }))]); setLastPaymentDoc(page.docs[page.docs.length - 1] || null); setHasMore(page.size === 100); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
-  useEffect(() => { if (!db || !admin) return; return onSnapshot(doc(db, 'settings', 'payments'), s => { if (s.exists()) setSettings({ bkash: s.data().bkash || '', nagad: s.data().nagad || '' }); }); }, [admin]);
-  useEffect(() => { if (!db || !admin) return; return onSnapshot(doc(db, 'settings', 'registration'), s => setRegOpen(Boolean(s.exists() && s.data().open === true)), e => setError(e.message)); }, [admin]);
+  useEffect(() => { if (!db || !signedIn) return; return onSnapshot(doc(db, 'settings', 'payments'), s => { if (s.exists()) setSettings({ bkash: s.data().bkash || '', nagad: s.data().nagad || '' }); }); }, [signedIn]);
+  useEffect(() => { if (!db || !signedIn) return; return onSnapshot(doc(db, 'settings', 'registration'), s => setRegOpen(Boolean(s.exists() && s.data().open === true) || localRegistrationOpen()), e => setError(e.message)); }, [signedIn]);
 
-  const login = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { if (!auth) throw new Error('Firebase Auth is not configured'); const id = loginId(adminId); if (!id) throw new Error('প্রবেশ আইডি দিন।'); await signInWithEmailAndPassword(auth, `${id}@admins.fyc.invalid`, password); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  /** Firebase sign-in first. The local fallback in src/config/admin.ts runs only when Firebase fails. */
+  const login = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setError('');
+    const id = loginId(adminId);
+    if (!id) { setError('প্রবেশ আইডি দিন।'); setBusy(false); return; }
+    try {
+      if (!auth) throw new Error('Firebase Auth is not configured');
+      await signInWithEmailAndPassword(auth, `${id}@admins.fyc.invalid`, password);
+    } catch (e: any) {
+      if (isLocalAdmin(id, password)) { setLocalAdmin(); setLocalAdminState(true); setPassword(''); }
+      else setError(e.message);
+    } finally { setBusy(false); }
+  };
+  const logout = async () => { clearLocalAdmin(); setLocalAdminState(false); setPayments([]); setError(''); try { if (auth) await signOut(auth); } catch { /* already signed out */ } };
   const review = async (id: string, decision: 'approved' | 'rejected') => { setBusy(true); setError(''); try { await call('reviewPayment')({ paymentId: id, decision }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   const saveExam = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { const questions = JSON.parse(exam.questions); if (!Array.isArray(questions)) throw new Error('Questions must be a JSON array'); const saved = await call('saveExam')({ ...exam, classMin: Number(exam.classMin), classMax: Number(exam.classMax), fee: Number(exam.fee), durationMin: Number(exam.durationMin), questions, meritListLimit: Number(exam.meritListLimit), publishAt: exam.publishAt ? new Date(exam.publishAt).toISOString() : '' }); setSavedExamId((saved.data as any).id); setExam({ ...exam, id: '', title: '', questions: '[]' }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   const saveEvent = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await call('saveFeaturedEvent')(event); setEvent({ ...event, title: '', description: '' }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   const saveSettings = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await call('savePaymentSettings')(settings); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   const setRegistration = async (open: boolean) => {
-    if (!db) return; setRegBusy(true); setError('');
-    try { await setDoc(doc(db, 'settings', 'registration'), { open, updatedAt: new Date().toISOString() }, { merge: true }); setRegOpen(open); }
-    catch (e: any) { setError(e.message); } finally { setRegBusy(false); }
+    setRegBusy(true); setError(''); setLocalRegistrationOpen(open);
+    try {
+      if (!db) throw new Error('Firebase is not configured');
+      await setDoc(doc(db, 'settings', 'registration'), { open, updatedAt: new Date().toISOString() }, { merge: true }); setRegOpen(open);
+    } catch (e: any) {
+      // The local admin has no Firebase admin rights, so keep the switch working in this browser only.
+      if (localAdmin) setRegOpen(open); else setError(e.message);
+    } finally { setRegBusy(false); }
   };
 
   if (!auth || !db || !functions) return <div className="wrap section"><div className="notice-warn">Firebase configuration missing.</div></div>;
 
-  if (!user || !admin) return <>
+  if (!signedIn) return <>
     <PageHead title="সদস্য প্রবেশ" sub="অনুমোদিত অ্যাকাউন্ট দিয়ে প্রবেশ করুন।" />
     <div className="wrap section narrow">
       <form className="card pad form login-card" onSubmit={login}>
@@ -65,7 +80,7 @@ export default function AdminPortal() {
   ];
 
   return <>
-    <PageHead title="FYC Admin Dashboard" sub="Payment approvals, registration, exams and upcoming initiatives."><button className="btn ghost sm" onClick={() => signOut(auth!)}>Sign out</button></PageHead>
+    <PageHead title="FYC Admin Dashboard" sub="Payment approvals, registration, exams and upcoming initiatives."><button className="btn ghost sm" onClick={logout}>Sign out</button></PageHead>
     <div className="wrap section dash">
       <div className="dash-stats">
         {stats.map(s => <div className="dash-stat" key={s.label}><span className="stat-icon" aria-hidden="true">{s.icon}</span><b className={s.tone === 'ok' ? 'ok' : s.tone === 'off' ? 'off' : ''}>{s.value}</b><small>{s.label}</small></div>)}
@@ -93,6 +108,7 @@ export default function AdminPortal() {
           <button className={`btn ${regOpen ? 'danger' : ''}`} disabled={regBusy} onClick={() => setRegistration(!regOpen)}>{regBusy ? 'অপেক্ষা করুন…' : regOpen ? 'রেজিস্ট্রেশন বন্ধ করুন' : 'রেজিস্ট্রেশন চালু করুন'}</button>
         </div>
         <p className="muted">এই সেটিং Firebase-এ সংরক্ষিত থাকে, তাই রিলোড করলেও একই থাকে।</p>
+        {localAdmin && <p className="muted">স্থানীয় অ্যাডমিন লগইন: এই সুইচটি এখন কেবল এই ব্রাউজারে কাজ করে। স্বাভাবিক অ্যাডমিন লগইন ঠিক হলে সব শিক্ষার্থীর জন্য কাজ করবে।</p>}
       </article>}
 
       {tab === 'exam' && <form className="card pad form dash-card" onSubmit={saveExam}>
