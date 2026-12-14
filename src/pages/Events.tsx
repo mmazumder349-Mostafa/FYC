@@ -5,7 +5,7 @@ import type { EventItem, NoticeCategory } from '../services/dataService';
 
 export const NOTICE_CATEGORIES: Record<NoticeCategory, [string, string]> = {
   routine: ['পরীক্ষার রুটিন', 'Exam Routine'],
-  seat: ['আসন বিন্যাস', 'Seat Plan'],
+  seat: ['রেজিস্ট্রেশন', 'Registration'],
   result: ['ফলাফল', 'Result Alert'],
   general: ['নোটিশ', 'Notice'],
 };
@@ -28,7 +28,7 @@ export default function Events({ param }: { param: string }) {
   const notices = data.notices.filter((n) => cat === 'all' || n.category === cat);
   return (
     <>
-      <PageHead title={t('ইভেন্ট ও নোটিশ', 'Events & Notices')} sub={t('অনুষ্ঠান, কর্মশালা, নোটিশ ও গ্যালারি।', 'Ceremonies, workshops, notices and gallery.')} />
+      <PageHead title={t('ইভেন্ট ও নোটিশ', 'Events & Notices')} sub={t('অনুষ্ঠান, কর্মশালা ও নোটিশ।', 'Ceremonies, workshops and notices.')} />
       <div className="wrap section">
         <h2>{t('অনুষ্ঠান ও কর্মশালা', 'Ceremonies & workshops')}</h2>
         <div className="grid two">{events.map((e) => <EventCard key={e.id} ev={e} expanded={param === e.id} />)}</div>
@@ -44,15 +44,7 @@ export default function Events({ param }: { param: string }) {
           ))}
           {!notices.length && <li className="muted">{t('কোনো নোটিশ নেই।', 'No notices here.')}</li>}
         </ul>
-        <h2>{t('গ্যালারি', 'Gallery')}</h2>
-        <div className="gallery">
-          {data.gallery.map((g, i) => (
-            <figure key={g.id}>
-              {g.image ? <img src={g.image} alt={l(g.caption) || t('FYC গ্যালারির ছবি', 'FYC gallery photo')} loading="lazy" decoding="async" /> : <div className={`ph ph-${i % 4}`}><span>{t('ছবি যোগ হবে', 'Photo coming')}</span></div>}
-              <figcaption>{l(g.caption)}</figcaption>
-            </figure>
-          ))}
-        </div>
+        <a className="btn ghost" href="#gallery">{t('গ্যালারি দেখুন', 'View the gallery')} →</a>
       </div>
     </>
   );

@@ -1,4 +1,3 @@
-
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppProvider, useApp, useRoute } from './lib/app';
@@ -12,8 +11,8 @@ import Mock from './pages/Mock';
 import Results from './pages/Results';
 import SeatPlan from './pages/SeatPlan';
 import Events from './pages/Events';
+import Gallery from './pages/Gallery';
 import Info from './pages/Info';
-import Community from './pages/Community';
 import './styles.css';
 import './styles-refinement.css';
 
@@ -35,11 +34,11 @@ function BottomNav({ current, t }: { current: string; t: (bn: string, en: string
   const items = [
     { id: 'home', label: t('হোম', 'Home'), icon: 'home' },
     { id: 'results', label: t('ফলাফল', 'Results'), icon: 'results' },
-    { id: 'seatplan', label: t('আসন', 'Seats'), icon: 'exams' },
-    { id: 'community', label: t('সম্পর্কে', 'About'), icon: 'about' },
-    { id: 'events', label: t('গ্যালারি', 'Gallery'), icon: 'gallery' },
+    { id: 'seatplan', label: t('রেজিস্ট্রেশন', 'Registration'), icon: 'exams' },
+    { id: 'gallery', label: t('গ্যালারি', 'Gallery'), icon: 'gallery' },
   ];
-  return <nav className="mobile-dock no-print" aria-label="মোবাইল নেভিগেশন">{items.map(item => <a key={item.id} href={`#${item.id}`} className={current === item.id || (item.id === 'community' && current === 'contact') || (item.id === 'events' && current.startsWith('event')) ? 'active' : ''} aria-current={current === item.id ? 'page' : undefined}><span className="dock-icon"><Icon name={item.icon}/></span><span>{item.label}</span></a>)}</nav>;
+  const isGallery = current === 'gallery' || current === 'about' || current === 'community';
+  return <nav className="mobile-dock no-print" aria-label="মোবাইল নেভিগেশন">{items.map(item => <a key={item.id} href={`#${item.id}`} className={current === item.id || (item.id === 'gallery' && isGallery) ? 'active' : ''} aria-current={current === item.id ? 'page' : undefined}><span className="dock-icon"><Icon name={item.icon}/></span><span>{item.label}</span></a>)}</nav>;
 }
 function App() {
   const { t, l, lang, setLang } = useApp(); const { page, param } = useRoute(); const [menu, setMenu] = useState(false);
@@ -58,12 +57,13 @@ function App() {
     nodes.forEach(node => { node.classList.add('scroll-reveal'); observer.observe(node); });
     return () => observer.disconnect();
   }, [page, param]);
-  const nav: [string, string][] = [['home', t('হোম', 'Home')], ['exams', t('পরীক্ষা', 'Exams')], ['mock', t('মক টেস্ট', 'Mock Test')], ['seatplan', t('আসন বিন্যাস', 'Seat plan')], ['events', t('ইভেন্ট', 'Events')], ['community', t('সমাজসেবা', 'Community')]];
-  const current = page === 'exam' ? 'exams' : page;
+  const nav: [string, string][] = [['home', t('হোম', 'Home')], ['exams', t('পরীক্ষা', 'Exams')], ['mock', t('মক টেস্ট', 'Mock Test')], ['seatplan', t('রেজিস্ট্রেশন', 'Registration')], ['events', t('ইভেন্ট', 'Events')], ['gallery', t('গ্যালারি', 'Gallery')]];
+  const isGallery = page === 'gallery' || page === 'about' || page === 'community';
+  const current = page === 'exam' ? 'exams' : page === 'about' || page === 'community' ? 'gallery' : page;
   return <>
     <a className="skip-link no-print" href="#main">{t('মূল অংশে যান', 'Skip to content')}</a>
-    <header className="top no-print"><div className="wrap top-row"><Logo/><nav id="site-nav" className={menu ? 'open' : ''} aria-label="Main">{nav.map(([id,label])=><a key={id} href={`#${id}`} aria-current={current===id?'page':undefined}>{label}</a>)}</nav><div className="row gap"><div className="lang" role="group" aria-label="Language"><button className={lang==='bn'?'on':''} aria-pressed={lang==='bn'} onClick={()=>setLang('bn')}>বাংলা</button><button className={lang==='en'?'on':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button></div><button className="burger" aria-expanded={menu} aria-controls="site-nav" aria-label={t('মেনু','Menu')} onClick={()=>setMenu(!menu)}>{menu?'✕':'☰'}</button></div></div></header>
-    <main id="main" tabIndex={-1}>{page==='exams'?<Exams/>:page==='exam'?<ExamDetail key={param} id={param}/>:page==='register'?<Apply/>:page==='mock'?<Mock/>:page==='seatplan'?<SeatPlan/>:page==='results'?<Results/>:page==='events'?<Events key={param} param={param}/>:page==='community'?<Community/>:page==='staff-portal'?<AdminPortal/>:page==='faq'||page==='privacy'||page==='terms'||page==='contact'?<Info page={page}/>:<Home/>}</main>
+    <header className="top no-print"><div className="wrap top-row"><Logo/><nav id="site-nav" className={menu ? 'open' : ''} aria-label="Main">{nav.map(([id,label])=><a key={id} href={`#${id}`} aria-current={current===id?'page':undefined}>{label}</a>)}<a key="login" className="nav-login" href="#staff-portal" aria-current={page==='staff-portal'?'page':undefined}><span className="nav-login-mark" aria-hidden="true">↪</span>{t('লগইন','Log in')}</a></nav><div className="row gap"><div className="lang" role="group" aria-label="Language"><button className={lang==='bn'?'on':''} aria-pressed={lang==='bn'} onClick={()=>setLang('bn')}>বাংলা</button><button className={lang==='en'?'on':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button></div><button className="burger" aria-expanded={menu} aria-controls="site-nav" aria-label={t('মেনু','Menu')} onClick={()=>setMenu(!menu)}>{menu?'✕':'☰'}</button></div></div></header>
+    <main id="main" tabIndex={-1}>{page==='exams'?<Exams/>:page==='exam'?<ExamDetail key={param} id={param}/>:page==='register'?<Apply/>:page==='mock'?<Mock/>:page==='seatplan'?<SeatPlan/>:page==='results'?<Results/>:page==='events'?<Events key={param} param={param}/>:page==='staff-portal'?<AdminPortal/>:isGallery?<Gallery/>:page==='faq'||page==='privacy'||page==='terms'||page==='contact'?<Info page={page}/>:<Home/>}</main>
     <footer className="no-print"><div className="wrap foot"><div><Logo/><p>{t('শিক্ষা, সমাজসেবা ও যুব উন্নয়নে একসাথে।','Together for education, community service and youth development.')}</p><p className="muted">{UPAZILAS.map(u=>l(u.name)).join(' · ')}</p></div><div><h4>{t('দ্রুত লিংক','Quick links')}</h4><a href="#faq">FAQ</a><a href="#privacy">{t('গোপনীয়তা নীতি','Privacy Policy')}</a><a href="#terms">{t('শর্তাবলি','Terms')}</a><a href="#contact">{t('যোগাযোগ','Contact')}</a></div><div><h4>{t('যোগাযোগ','Contact')}</h4><span>{l(ORG.address)}</span><a href="https://wa.me/8801328791850" target="_blank" rel="noreferrer">WhatsApp: {ORG.phone}</a><a href="mailto:official.fyc2021@gmail.com">Email: {ORG.email}</a></div></div><div className="wrap copy">© 2026 Feni Youth Club (FYC). {t('সর্বস্বত্ব সংরক্ষিত।','All rights reserved.')}</div></footer>
     <BottomNav current={current} t={t}/>
   </>;

@@ -14,3 +14,4 @@ serviceAccount*.json
 **/service-account*.json
 **/serviceAccount*.json
 *.pem
+/freebuff-sites-build/

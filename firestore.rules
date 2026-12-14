@@ -16,7 +16,8 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /settings/{settingId} {
-      allow read: if settingId == 'payments';
+      // payments: public receiving numbers. registration: public on/off flag.
+      allow read: if settingId == 'payments' || settingId == 'registration';
       allow write: if isAdmin();
     }
     match /registrations/{registrationId} {
