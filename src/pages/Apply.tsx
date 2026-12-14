@@ -24,12 +24,15 @@ export default function Apply() {
   const [answers, setAnswers] = useState<number[]>([]);
   const [examResult, setExamResult] = useState<any>(null);
   const [remaining, setRemaining] = useState(0);
+  // Registration is closed until an admin turns it on in settings/registration.
+  const [regOpen, setRegOpen] = useState(false);
   useEffect(() => {
     if (!db) return;
     const stop = onSnapshot(query(collection(db, 'exams'), where('active','==',true)), snap => setExams(snap.docs.map(d => ({id:d.id,...d.data()} as Exam))), e => setError(e.message));
     const stopSettings = onSnapshot(doc(db, 'settings', 'payments'), snap => { if(snap.exists()) setSettings({bkash:snap.data().bkash||'',nagad:snap.data().nagad||''}); });
+    const stopRegistration = onSnapshot(doc(db, 'settings', 'registration'), snap => setRegOpen(Boolean(snap.exists() && snap.data().open === true)), e => setError(e.message));
     const stopAuth = auth ? onAuthStateChanged(auth, setUser) : () => {};
-    return () => { stop(); stopSettings(); stopAuth(); };
+    return () => { stop(); stopSettings(); stopRegistration(); stopAuth(); };
   }, []);
   useEffect(() => {
     if (!db || !user) { setMyPayments([]); return; }
@@ -45,14 +48,14 @@ export default function Apply() {
   const startExam = async (examId:string) => {
     setBusy(true);setError('');setExamResult(null);
     try { const result=await callable<any>('getMyExam')({examId});setActiveExam(result.data);setAnswers(result.data.questions.map(()=>-1)); }
-    catch(e:any){setError(e.message||'পরীক্ষা শুরু করা যায়নি।');}
+    catch(e:any){setError(e.message||'পরীক্ষা শুরু করা যায়নি।');}
     finally{setBusy(false);}
   };
   const submitExam = async () => {
     if(!activeExam)return;
     setBusy(true);setError('');
     try { const result=await callable<any>('submitExam')({examId:activeExam.exam.id,answers});setExamResult(result.data);setActiveExam(null); }
-    catch(e:any){setError(e.message||'উত্তর জমা দেওয়া যায়নি।');}
+    catch(e:any){setError(e.message||'উত্তর জমা দেওয়া যায়নি।');}
     finally{setBusy(false);}
   };
   const eligible = useMemo(()=>exams.filter(e=>Number(form.currentClass)>=e.classMin && Number(form.currentClass)<=e.classMax),[exams,form.currentClass]);
@@ -61,14 +64,15 @@ export default function Apply() {
   const submit = async (e:FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
+      if (!regOpen) throw new Error('রেজিস্ট্রেশন এখন বন্ধ আছে। / Registration is closed right now.');
       if (step===1) {
         const cls=Number(form.currentClass), mobile=cleanMobile(form.mobile);
         if(!form.name.trim()||!form.school.trim()||!Number.isInteger(cls)||cls<3||cls>12||!/^01[3-9]\d{8}$/.test(mobile)||!form.examId) throw new Error('সব তথ্য সঠিকভাবে পূরণ করুন।');
         setStep(2); return;
       }
       if(step===2) {
-        if(form.password.length<8||(mode==='register'&&form.password!==form.confirm)) throw new Error('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে এবং দুটি পাসওয়ার্ড মিলতে হবে।');
-        if(!auth) throw new Error('Firebase Authentication সেটআপ করা হয়নি।');
+        if(form.password.length<8||(mode==='register'&&form.password!==form.confirm)) throw new Error('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে এবং দুটি পাসওয়ার্ড মিলতে হবে।');
+        if(!auth) throw new Error('Firebase Authentication সেটআপ করা হয়নি।');
         if(mode==='login') { await signInWithEmailAndPassword(auth,loginId(form.mobile),form.password); setStep(4); return; }
         if(!auth.currentUser) await createUserWithEmailAndPassword(auth,loginId(form.mobile),form.password);
         setStep(3); return;
@@ -81,7 +85,7 @@ export default function Apply() {
         senderMobile:cleanMobile(form.senderMobile),transactionId:form.transactionId.trim()
       });
       setSuccess(result.data); setStep(4);
-    } catch(err:any) { setError(err?.message || 'আবেদন জমা দেওয়া যায়নি।'); }
+    } catch(err:any) { setError(err?.message || 'আবেদন জমা দেওয়া যায়নি।'); }
     finally { setBusy(false); }
   };
   const logout = async()=>{if(auth) await signOut(auth); setStep(1);setSuccess(null);};
@@ -92,16 +96,17 @@ export default function Apply() {
   return <>
     <PageHead title="শিক্ষার্থী নিবন্ধন ও লগইন" sub="তিন ধাপে আবেদন, অ্যাকাউন্ট এবং পেমেন্ট যাচাই।" />
     <div className="wrap section narrow">
-      {success ? <div className="card pad apply-success"><div className="success-orbit">✓</div><span className="pill pill-open">আবেদন জমা হয়েছে</span><h2>আপনার আবেদন গ্রহণ করা হয়েছে!</h2><p>রোল নম্বর: <strong>{success.roll}</strong></p><p>ফি: ৳{success.fee} · পেমেন্ট: Admin approval pending</p><p>অ্যাডমিন আপনার Transaction ID যাচাই করার পর পরীক্ষাটি চালু হবে।</p><button className="btn" onClick={()=>{setSuccess(null);setStep(1);setForm(s=>({...s,transactionId:'',payerName:'',senderMobile:''}));}}>আরেকটি আবেদন</button></div>
-      : step===4 ? <div className="card pad stack"><div className="success-orbit">✓</div><h2>আপনি লগইন করেছেন</h2><p>আপনার আবেদন ও পেমেন্টের অবস্থা নিচে দেখুন।</p><button className="btn" onClick={()=>{setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button></div> : <div className="card pad stack">
+      {success ? <div className="card pad apply-success"><div className="success-orbit">✓</div><span className="pill pill-open">আবেদন জমা হয়েছে</span><h2>আপনার আবেদন গ্রহণ করা হয়েছে!</h2><p>রোল নম্বর: <strong>{success.roll}</strong></p><p>ফি: ৳{success.fee} · পেমেন্ট: Admin approval pending</p><p>অ্যাডমিন আপনার Transaction ID যাচাই করার পর পরীক্ষাটি চালু হবে।</p><button className="btn" onClick={()=>{setSuccess(null);setStep(1);setForm(s=>({...s,transactionId:'',payerName:'',senderMobile:''}));}}>আরেকটি আবেদন</button></div>
+      : step===4 ? <div className="card pad stack"><div className="success-orbit">✓</div><h2>আপনি লগইন করেছেন</h2><p>আপনার আবেদন ও পেমেন্টের অবস্থা নিচে দেখুন।</p><button className="btn" onClick={()=>{setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button></div> : <div className="card pad stack">
         <div className="steps"><span className={step>=1?'active':''}>১ · ব্যক্তিগত তথ্য</span><span className={step>=2?'active':''}>২ · অ্যাকাউন্ট</span><span className={step>=3?'active':''}>৩ · পেমেন্ট</span></div>
         <div className="row between"><h2>{mode==='register'?'নতুন আবেদন':'শিক্ষার্থী লগইন'}</h2><button className="btn ghost sm" type="button" onClick={()=>{setMode(mode==='register'?'login':'register');setStep(2);setError('');}}>{mode==='register'?'আগে অ্যাকাউন্ট আছে? লগইন':'নতুন অ্যাকাউন্ট তৈরি'}</button></div>
+        {!regOpen&&<div className="notice-warn reg-closed" role="status"><strong>রেজিস্ট্রেশন বন্ধ আছে</strong><p>Registration is currently closed.</p><p className="muted">অ্যাডমিন রেজিস্ট্রেশন চালু করলে আপনি আবেদন করতে পারবেন। An admin must turn registration on before you can apply.</p></div>}
         <form className="form" onSubmit={submit}>
           {step===1 && <>
             <Field wide label="পরীক্ষা নির্বাচন"><select required value={form.examId} onChange={e=>update('examId',e.target.value)}><option value="">পরীক্ষা নির্বাচন করুন</option>{(form.currentClass?eligible:exams).map(x=><option key={x.id} value={x.id}>{typeof x.title==='string'?x.title:x.title.bn} · ৳{x.fee}</option>)}</select></Field>
             <Field label="শিক্ষার্থীর নাম"><input required value={form.name} onChange={e=>update('name',e.target.value)} /></Field>
             <Field label="বর্তমান শ্রেণি"><select required value={form.currentClass} onChange={e=>update('currentClass',e.target.value)}><option value="">শ্রেণি</option>{[3,4,5,6,7,8,9,10,11,12].map(c=><option key={c} value={c}>{c}</option>)}</select></Field>
-            <Field wide label="বিদ্যালয়ের নাম"><input required value={form.school} onChange={e=>update('school',e.target.value)} /></Field>
+            <Field wide label="বিদ্যালয়ের নাম"><input required value={form.school} onChange={e=>update('school',e.target.value)} /></Field>
             <Field label="উপজেলা"><input required value={form.upazila} onChange={e=>update('upazila',e.target.value)} /></Field>
             <Field label="মোবাইল নম্বর (এটাই Login ID)"><input required inputMode="numeric" value={form.mobile} onChange={e=>update('mobile',e.target.value)} placeholder="01XXXXXXXXX" /></Field>
           </>}
@@ -109,10 +114,10 @@ export default function Apply() {
             <Field wide label="Login ID (মোবাইল নম্বর)"><input required inputMode="numeric" value={form.mobile} onChange={e=>update('mobile',e.target.value)} /></Field>
             <Field label="Password"><input required type="password" minLength={8} value={form.password} onChange={e=>update('password',e.target.value)} /></Field>
             {mode==='register'&&<Field label="Confirm Password"><input required type="password" value={form.confirm} onChange={e=>update('confirm',e.target.value)} /></Field>}
-            <p className="muted wide">Login ID হিসেবে মোবাইল নম্বর ব্যবহার হবে। পাসওয়ার্ড কারও সঙ্গে শেয়ার করবেন না।</p>
+            <p className="muted wide">Login ID হিসেবে মোবাইল নম্বর ব্যবহার হবে। পাসওয়ার্ড কারও সঙ্গে শেয়ার করবেন না।</p>
           </>}
           {step===3 && <>
-            <div className="wide notice-warn">পরিশোধযোগ্য: <strong>৳{exams.find(x=>x.id===form.examId)?.fee ?? 0}</strong>. নিচের নম্বরে Send Money করুন। Payment approval না হওয়া পর্যন্ত পরীক্ষা খোলা হবে না।</div>
+            <div className="wide notice-warn">পরিশোধযোগ্য: <strong>৳{exams.find(x=>x.id===form.examId)?.fee ?? 0}</strong>. নিচের নম্বরে Send Money করুন। Payment approval না হওয়া পর্যন্ত পরীক্ষা খোলা হবে না।</div>
             <Field label="পেমেন্ট মাধ্যম"><select value={form.provider} onChange={e=>update('provider',e.target.value)}><option value="bkash">বিকাশ (bKash)</option><option value="nagad">নগদ (Nagad)</option></select></Field>
             <Field label="যে নম্বরে টাকা পাঠাবেন"><input readOnly value={settings[form.provider as 'bkash'|'nagad'] || 'Admin এখনো নম্বর যোগ করেননি'} /></Field>
             <Field label="পেমেন্টকারীর নাম"><input required value={form.payerName} onChange={e=>update('payerName',e.target.value)} /></Field>
@@ -120,13 +125,17 @@ export default function Apply() {
             <Field wide label="Transaction ID"><input required value={form.transactionId} onChange={e=>update('transactionId',e.target.value)} /></Field>
           </>}
           {error&&<p className="error wide">{error}</p>}
-          <div className="wide row gap"><button className="btn" disabled={busy||(step===3&&!settings[form.provider as 'bkash'|'nagad'])}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':step===2&&mode==='login'?'লগইন করুন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
+          <div className="wide row gap"><button className="btn" disabled={busy||!regOpen||(step===3&&!settings[form.provider as 'bkash'|'nagad'])}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':step===2&&mode==='login'?'লগইন করুন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
         </form>
       </div>}
-      {user&&<div className="card pad stack"><div className="row between"><h3>আমার পেমেন্টের অবস্থা</h3><div className="row gap"><button className="btn ghost sm" onClick={()=>{setSuccess(null);setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button><button className="btn ghost sm" onClick={logout}>লগআউট</button></div></div>{myPayments.map(p=><div key={p.id} className="row between"><span>{p.roll} · ৳{p.fee}</span><span className={p.status==='approved'?'pill-open':'pill-upcoming'}>{p.status==='approved'?'অনুমোদিত':p.status==='rejected'?'প্রত্যাখ্যাত':'যাচাই চলছে'}</span>{p.status==='approved'&&<button className="btn sm" disabled={busy} onClick={()=>startExam(p.examId)}>পরীক্ষা শুরু করুন</button>}</div>)}{!myPayments.length&&<p className="muted">এখনো কোনো আবেদন নেই।</p>}</div>}
-      {examResult&&<div className="notice-ok"><strong>পরীক্ষা জমা হয়েছে!</strong> সঠিক উত্তর {examResult.correct}/{examResult.total} · প্রাপ্ত নম্বর {examResult.marks}/{examResult.totalMarks}</div>}
+      {user&&<section className="card pad stack student-dash"><div className="row between dash-list-head"><div><span className="eyebrow">আমার ড্যাশবোর্ড</span><h3>আমার পেমেন্টের অবস্থা</h3></div><div className="row gap"><button className="btn ghost sm" onClick={()=>{setSuccess(null);setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button><button className="btn ghost sm" onClick={logout}>লগআউট</button></div></div>
+        <div className="student-stats"><div><b>{myPayments.length}</b><small>মোট আবেদন</small></div><div><b>{myPayments.filter(p=>p.status==='approved').length}</b><small>অনুমোদিত</small></div><div><b>{myPayments.filter(p=>p.status!=='approved').length}</b><small>অপেক্ষমাণ</small></div></div>
+        <div className="student-list">{myPayments.map(p=><article key={p.id} className="student-row"><div className="student-row-main"><strong>{p.roll}</strong><small>৳{p.fee} · {p.provider}</small></div><span className={`pill ${p.status==='approved'?'pill-open':p.status==='rejected'?'pill-closed':'pill-upcoming'}`}>{p.status==='approved'?'অনুমোদিত':p.status==='rejected'?'প্রত্যাখ্যাত':'যাচাই চলছে'}</span>{p.status==='approved'&&<button className="btn sm" disabled={busy} onClick={()=>startExam(p.examId)}>পরীক্ষা শুরু করুন</button>}</article>)}</div>
+        {!myPayments.length&&<div className="dash-empty"><span aria-hidden="true">📄</span><strong>এখনো কোনো আবেদন নেই</strong><p>আপনার প্রথম আবেদন করলে এখানে দেখা যাবে।</p></div>}
+      </section>}
+      {examResult&&<div className="notice-ok"><strong>পরীক্ষা জমা হয়েছে!</strong> সঠিক উত্তর {examResult.correct}/{examResult.total} · প্রাপ্ত নম্বর {examResult.marks}/{examResult.totalMarks}</div>}
       {activeExam&&<div className="card pad stack exam-runner"><div className="row between"><h2>{activeExam.exam.title?.bn||activeExam.exam.title?.en||'পরীক্ষা'}</h2><span className="pill pill-upcoming">{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</span></div>{activeExam.questions.map((q:any,i:number)=><fieldset className="question-block" key={i}><legend>{i+1}. {q.question}</legend>{q.options.map((option:string,j:number)=><label className="answer-option" key={j}><input type="radio" name={'question-'+i} checked={answers[i]===j} onChange={()=>setAnswers(prev=>prev.map((v,k)=>k===i?j:v))}/>{option}</label>)}</fieldset>)}<button className="btn lg" disabled={busy||remaining===0} onClick={submitExam}>উত্তর জমা দিন</button></div>}
-      <p className="muted">সহায়তা: official.fyc2021@gmail.com · WhatsApp +880 1328-791850</p>
+      <p className="muted">সহায়তা: official.fyc2021@gmail.com · WhatsApp +880 1328-791850</p>
     </div>
   </>;
 }
