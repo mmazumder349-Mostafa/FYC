@@ -33,6 +33,11 @@ function pickPublicExam(exam) {
 exports.submitApplication = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
   const uid = requireUser(request);
   const d = request.data || {};
+  // Students can apply only while an admin has registration switched on.
+  const registrationSnap = await db.collection('settings').doc('registration').get();
+  if (!registrationSnap.exists || registrationSnap.data().open !== true) {
+    throw new HttpsError('failed-precondition', 'Registration is closed right now.');
+  }
   const examId = cleanText(d.examId, 100);
   const name = cleanText(d.name, 120);
   const school = cleanText(d.school, 200);
