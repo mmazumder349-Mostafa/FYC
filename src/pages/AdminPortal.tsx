@@ -46,13 +46,12 @@ export default function AdminPortal() {
   const saveSettings = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await call('savePaymentSettings')(settings); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   const setRegistration = async (open: boolean) => {
     setRegBusy(true); setError(''); setLocalRegistrationOpen(open);
+    // The temporary local admin has no Firebase admin rights, so it uses the browser flag only.
+    if (localAdmin) { setRegOpen(open); setRegBusy(false); return; }
     try {
       if (!db) throw new Error('Firebase is not configured');
       await setDoc(doc(db, 'settings', 'registration'), { open, updatedAt: new Date().toISOString() }, { merge: true }); setRegOpen(open);
-    } catch (e: any) {
-      // The local admin has no Firebase admin rights, so keep the switch working in this browser only.
-      if (localAdmin) setRegOpen(open); else setError(e.message);
-    } finally { setRegBusy(false); }
+    } catch (e: any) { setError(e.message); } finally { setRegBusy(false); }
   };
 
   if (!auth || !db || !functions) return <div className="wrap section"><div className="notice-warn">Firebase configuration missing.</div></div>;
