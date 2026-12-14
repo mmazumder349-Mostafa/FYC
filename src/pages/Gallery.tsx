@@ -42,7 +42,7 @@ export default function Gallery() {
         <h3>{t('যোগাযোগ', 'Contact')}</h3>
         <p>{t('ফেনী, বাংলাদেশ', 'Feni, Bangladesh')}</p>
         <div className="row gap">
-          <a className="btn ghost sm" href={`https://wa.me/${ORG.phone.replace(/\\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp</a>
+          <a className="btn ghost sm" href={`https://wa.me/${ORG.phone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp</a>
           <a className="btn ghost sm" href={`mailto:${ORG.email}`}>{ORG.email}</a>
           <button className="btn sm" onClick={() => go('contact')}>{t('যোগাযোগ পাতা', 'Contact page')}</button>
         </div>
