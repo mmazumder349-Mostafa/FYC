@@ -1,6 +1,0 @@
-import { useApp, useData, go } from '../lib/app';
-import { PageHead } from '../components/ui';
-export default function Community(){
- const {t,l,date}=useApp(); const events=useData().events;
- return <><PageHead title={t('সমাজসেবা ও যুব কার্যক্রম','Community & Youth Initiatives')} sub={t('FYC কর্তৃক অনুমোদিত ও প্রকাশিত কার্যক্রমের তথ্য।','Verified activities published by FYC.')}/><section className="wrap section"><div className="card pad community-intro"><span className="eyebrow">FENI YOUTH CLUB</span><h2>{t('তারুণ্যের শক্তি, মানুষের কল্যাণে','Youth power, in service of people')}</h2><p>{t('FYC-এর অনুমোদিত উদ্যোগ, কর্মসূচি ও স্বেচ্ছাসেবামূলক কার্যক্রমের তথ্য এখানে প্রকাশ করা হবে।','Official FYC initiatives, programmes and volunteering activities are published here.')}</p></div><div className="section-head"><h2>{t('প্রকাশিত কার্যক্রম','Published initiatives')}</h2></div><div className="grid two">{events.map(ev=><article className="card pad community-card" key={ev.id}><span className="chip">{date(ev.date)}</span><h3>{l(ev.title)}</h3><p>{l(ev.overview)}</p><button className="btn ghost" onClick={()=>go('events.'+ev.id)}>{t('বিস্তারিত','Details')} ↗</button></article>)}</div>{!events.length&&<p className="empty">{t('এখনো কোনো অনুমোদিত কার্যক্রম প্রকাশ করা হয়নি।','No approved initiatives have been published yet.')}</p>}</section></>;
-}

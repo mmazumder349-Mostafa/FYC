@@ -1,32 +1,130 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { collection, onSnapshot, orderBy, query, limit, doc, getDocs, startAfter, where } from 'firebase/firestore';
+import { collection, onSnapshot, orderBy, query, limit, doc, getDocs, setDoc, startAfter, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../firebase';
 import { Field, PageHead } from '../components/ui';
 
-const call = (name:string) => httpsCallable(functions!,name);
-export default function AdminPortal(){
- const [user,setUser]=useState<User|null>(null),[admin,setAdmin]=useState(false),[adminId,setAdminId]=useState('4405430'),[password,setPassword]=useState('');
- const [payments,setPayments]=useState<any[]>([]),[settings,setSettings]=useState({bkash:'',nagad:''}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[tab,setTab]=useState('payments');
- const [lastPaymentDoc,setLastPaymentDoc]=useState<any>(null),[hasMore,setHasMore]=useState(false),[savedExamId,setSavedExamId]=useState('');
- const [exam,setExam]=useState({id:'',title:'',classMin:'3',classMax:'8',fee:'100',examDate:'',regDeadline:'',publishAt:'',time:'10:00',durationMin:'60',questions:'[]',meritListLimit:'10'});
- const [event,setEvent]=useState({title:'',description:'',date:'',time:'10:00',venue:'ফেনী'});
- useEffect(()=>auth?onAuthStateChanged(auth,async u=>{setUser(u);setAdmin(false);if(u){const token=await u.getIdTokenResult(true);setAdmin(token.claims.admin===true);}}):undefined,[]);
- useEffect(()=>{if(!db||!admin)return;return onSnapshot(query(collection(db,'paymentRequests'),where('status','==','pending'),orderBy('createdAt','desc'),limit(100)),s=>{setPayments(s.docs.map(d=>({id:d.id,...d.data()})));setLastPaymentDoc(s.docs[s.docs.length-1]||null);setHasMore(s.size===100);},e=>setError(e.message));},[admin]);
- const loadMore=async()=>{if(!db||!lastPaymentDoc)return;setBusy(true);try{const page=await getDocs(query(collection(db,'paymentRequests'),where('status','==','pending'),orderBy('createdAt','desc'),startAfter(lastPaymentDoc),limit(100)));setPayments(prev=>[...prev,...page.docs.map(d=>({id:d.id,...d.data()}))]);setLastPaymentDoc(page.docs[page.docs.length-1]||null);setHasMore(page.size===100);}catch(e:any){setError(e.message);}finally{setBusy(false);}};
- useEffect(()=>{if(!db||!admin)return;return onSnapshot(doc(db,'settings','payments'),s=>{if(s.exists())setSettings({bkash:s.data().bkash||'',nagad:s.data().nagad||''});});},[admin]);
- const login=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError('');try{if(!auth)throw new Error('Firebase Auth is not configured');await signInWithEmailAndPassword(auth,`${adminId.trim()}@admins.fyc.invalid`,password);}catch(e:any){setError(e.message);}finally{setBusy(false);}};
- const review=async(id:string,decision:'approved'|'rejected')=>{setBusy(true);setError('');try{await call('reviewPayment')({paymentId:id,decision});}catch(e:any){setError(e.message);}finally{setBusy(false);}};
- const saveExam=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError('');try{let questions=JSON.parse(exam.questions);if(!Array.isArray(questions))throw new Error('Questions must be a JSON array');const saved=await call('saveExam')({...exam,classMin:Number(exam.classMin),classMax:Number(exam.classMax),fee:Number(exam.fee),durationMin:Number(exam.durationMin),questions,meritListLimit:Number(exam.meritListLimit),publishAt:exam.publishAt ? new Date(exam.publishAt).toISOString() : ''});setSavedExamId((saved.data as any).id);setExam({...exam,id:'',title:'',questions:'[]'});}catch(e:any){setError(e.message);}finally{setBusy(false);}};
- const saveEvent=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError('');try{await call('saveFeaturedEvent')(event);setEvent({...event,title:'',description:''});}catch(e:any){setError(e.message);}finally{setBusy(false);}};
- const saveSettings=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError('');try{await call('savePaymentSettings')(settings);}catch(e:any){setError(e.message);}finally{setBusy(false);}};
- if(!auth||!db||!functions)return <div className="wrap section"><div className="notice-warn">Firebase configuration missing.</div></div>;
- if(!user||!admin)return <><PageHead title="সদস্য প্রবেশ" sub="অনুমোদিত অ্যাকাউন্ট দিয়ে প্রবেশ করুন।"/><div className="wrap section narrow"><form className="card pad form" onSubmit={login}><Field wide label="প্রবেশ আইডি"><input type="text" inputMode="numeric" autoComplete="username" required value={adminId} onChange={e=>setAdminId(e.target.value)}/></Field><Field wide label="Password"><input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></Field>{user&&!admin&&<p className="error wide">এই অ্যাকাউন্টে প্রয়োজনীয় অনুমতি নেই।</p>}{error&&<p className="error wide">{error}</p>}<button className="btn wide" disabled={busy}>Sign in</button></form></div></>;
- return <><PageHead title="FYC Admin Dashboard" sub="Payment approvals, exams and upcoming initiatives."><button className="btn ghost sm" onClick={()=>signOut(auth!)}>Sign out</button></PageHead><div className="wrap section"><div className="tabs">{[['payments','পেমেন্ট অনুমোদন'],['exam','পরীক্ষা তৈরি'],['event','পরবর্তী উদ্যোগ'],['settings','পেমেন্ট নম্বর']].map(([k,v])=><button className={tab===k?'on':''} onClick={()=>setTab(k)} key={k}>{v}</button>)}</div>{error&&<p className="error">{error}</p>}
- {tab==='payments'&&<div className="stack">{payments.filter(p=>p.status==='pending').map(p=><article className="card pad stack" key={p.id}><div className="row between"><h3>{p.studentName} · {p.roll}</h3><span className="pill pill-upcoming">৳{p.fee} · Pending</span></div><p>Class {p.currentClass} · {p.provider} · Receiver {p.receiverNumber}</p><p>পেমেন্টকারীর নাম: {p.payerName} · নম্বর: {p.senderMobile}</p><p>Transaction ID: <strong>{p.transactionId}</strong></p><div className="row gap"><button className="btn" disabled={busy} onClick={()=>review(p.id,'approved')}>Approve</button><button className="btn danger" disabled={busy} onClick={()=>review(p.id,'rejected')}>Reject</button></div></article>)}{!payments.some(p=>p.status==='pending')&&<p className="empty">এই পৃষ্ঠায় কোনো pending payment নেই।</p>}{hasMore&&<button className="btn ghost" disabled={busy} onClick={loadMore}>আরও ১০০টি আবেদন দেখুন</button>}</div>}
- {tab==='exam'&&<form className="card pad form" onSubmit={saveExam}><Field label="Exam ID (optional)"><input value={exam.id} onChange={e=>setExam({...exam,id:e.target.value})}/></Field><Field label="পরীক্ষার নাম"><input required value={exam.title} onChange={e=>setExam({...exam,title:e.target.value})}/></Field><Field label="শুরুর শ্রেণি"><input type="number" min="3" max="12" value={exam.classMin} onChange={e=>setExam({...exam,classMin:e.target.value})}/></Field><Field label="শেষ শ্রেণি"><input type="number" min="3" max="12" value={exam.classMax} onChange={e=>setExam({...exam,classMax:e.target.value})}/></Field><Field label="ফি (৳)"><input type="number" min="0" value={exam.fee} onChange={e=>setExam({...exam,fee:e.target.value})}/></Field><Field label="মেরিট লিস্টে নির্বাচিত শিক্ষার্থী"><input type="number" min="1" max="500" required value={exam.meritListLimit} onChange={e=>setExam({...exam,meritListLimit:e.target.value})}/></Field><Field label="পরীক্ষার তারিখ"><input type="date" required value={exam.examDate} onChange={e=>setExam({...exam,examDate:e.target.value})}/></Field><Field label="আবেদনের শেষ দিন"><input type="date" required value={exam.regDeadline} onChange={e=>setExam({...exam,regDeadline:e.target.value})}/></Field><Field label="ফলাফল প্রকাশের সময়"><input type="datetime-local" value={exam.publishAt} onChange={e=>setExam({...exam,publishAt:e.target.value})}/></Field><Field label="সময়"><input type="time" value={exam.time} onChange={e=>setExam({...exam,time:e.target.value})}/></Field><Field wide label="প্রশ্ন JSON (অন্তত ১টি MCQ) — [{question, options, answer}]"><textarea rows={8} required value={exam.questions} onChange={e=>setExam({...exam,questions:e.target.value})}/></Field><button className="btn wide" disabled={busy}>পরীক্ষা প্রকাশ/সংরক্ষণ</button>{savedExamId&&<p className="notice wide">পরীক্ষা সংরক্ষিত। Exam ID: <strong>{savedExamId}</strong> — মেরিট লিস্ট দেখতে এই ID ব্যবহার করুন।</p>}</form>}
- {tab==='event'&&<form className="card pad form" onSubmit={saveEvent}><Field wide label="পরবর্তী উদ্যোগের শিরোনাম"><input required value={event.title} onChange={e=>setEvent({...event,title:e.target.value})}/></Field><Field wide label="বর্ণনা"><textarea required rows={4} value={event.description} onChange={e=>setEvent({...event,description:e.target.value})}/></Field><Field label="তারিখ"><input type="date" required value={event.date} onChange={e=>setEvent({...event,date:e.target.value})}/></Field><Field label="সময়"><input type="time" value={event.time} onChange={e=>setEvent({...event,time:e.target.value})}/></Field><Field wide label="স্থান"><input value={event.venue} onChange={e=>setEvent({...event,venue:e.target.value})}/></Field><button className="btn wide" disabled={busy}>Homepage hero update</button></form>}
- {tab==='settings'&&<form className="card pad form" onSubmit={saveSettings}><Field label="bKash receiving number"><input inputMode="numeric" value={settings.bkash} onChange={e=>setSettings({...settings,bkash:e.target.value})}/></Field><Field label="Nagad receiving number"><input inputMode="numeric" value={settings.nagad} onChange={e=>setSettings({...settings,nagad:e.target.value})}/></Field><button className="btn wide" disabled={busy}>Save payment numbers</button></form>}
- </div></>;
+const call = (name: string) => httpsCallable(functions!, name);
+/**
+ * Login ID: Bengali or Latin letters and digits.
+ * Spaces, dashes and full stops are ignored. The result maps to `<id>@admins.fyc.invalid`.
+ */
+const loginId = (v: string) => v
+  .replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
+  .replace(/[-\s._]/g, '')
+  .toLowerCase();
+
+export default function AdminPortal() {
+  const [user, setUser] = useState<User | null>(null), [admin, setAdmin] = useState(false), [adminId, setAdminId] = useState(''), [password, setPassword] = useState('');
+  const [payments, setPayments] = useState<any[]>([]), [settings, setSettings] = useState({ bkash: '', nagad: '' }), [error, setError] = useState(''), [busy, setBusy] = useState(false), [tab, setTab] = useState('payments');
+  const [lastPaymentDoc, setLastPaymentDoc] = useState<any>(null), [hasMore, setHasMore] = useState(false), [savedExamId, setSavedExamId] = useState('');
+  const [regOpen, setRegOpen] = useState(false), [regBusy, setRegBusy] = useState(false);
+  const [exam, setExam] = useState({ id: '', title: '', classMin: '3', classMax: '8', fee: '100', examDate: '', regDeadline: '', publishAt: '', time: '10:00', durationMin: '60', questions: '[]', meritListLimit: '10' });
+  const [event, setEvent] = useState({ title: '', description: '', date: '', time: '10:00', venue: 'ফেনী' });
+
+  useEffect(() => auth ? onAuthStateChanged(auth, async u => { setUser(u); setAdmin(false); if (u) { const token = await u.getIdTokenResult(true); setAdmin(token.claims.admin === true); } }) : undefined, []);
+  useEffect(() => { if (!db || !admin) return; return onSnapshot(query(collection(db, 'paymentRequests'), where('status', '==', 'pending'), orderBy('createdAt', 'desc'), limit(100)), s => { setPayments(s.docs.map(d => ({ id: d.id, ...d.data() }))); setLastPaymentDoc(s.docs[s.docs.length - 1] || null); setHasMore(s.size === 100); }, e => setError(e.message)); }, [admin]);
+  const loadMore = async () => { if (!db || !lastPaymentDoc) return; setBusy(true); try { const page = await getDocs(query(collection(db, 'paymentRequests'), where('status', '==', 'pending'), orderBy('createdAt', 'desc'), startAfter(lastPaymentDoc), limit(100))); setPayments(prev => [...prev, ...page.docs.map(d => ({ id: d.id, ...d.data() }))]); setLastPaymentDoc(page.docs[page.docs.length - 1] || null); setHasMore(page.size === 100); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  useEffect(() => { if (!db || !admin) return; return onSnapshot(doc(db, 'settings', 'payments'), s => { if (s.exists()) setSettings({ bkash: s.data().bkash || '', nagad: s.data().nagad || '' }); }); }, [admin]);
+  useEffect(() => { if (!db || !admin) return; return onSnapshot(doc(db, 'settings', 'registration'), s => setRegOpen(Boolean(s.exists() && s.data().open === true)), e => setError(e.message)); }, [admin]);
+
+  const login = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { if (!auth) throw new Error('Firebase Auth is not configured'); const id = loginId(adminId); if (!id) throw new Error('প্রবেশ আইডি দিন।'); await signInWithEmailAndPassword(auth, `${id}@admins.fyc.invalid`, password); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  const review = async (id: string, decision: 'approved' | 'rejected') => { setBusy(true); setError(''); try { await call('reviewPayment')({ paymentId: id, decision }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  const saveExam = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { const questions = JSON.parse(exam.questions); if (!Array.isArray(questions)) throw new Error('Questions must be a JSON array'); const saved = await call('saveExam')({ ...exam, classMin: Number(exam.classMin), classMax: Number(exam.classMax), fee: Number(exam.fee), durationMin: Number(exam.durationMin), questions, meritListLimit: Number(exam.meritListLimit), publishAt: exam.publishAt ? new Date(exam.publishAt).toISOString() : '' }); setSavedExamId((saved.data as any).id); setExam({ ...exam, id: '', title: '', questions: '[]' }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  const saveEvent = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await call('saveFeaturedEvent')(event); setEvent({ ...event, title: '', description: '' }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  const saveSettings = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await call('savePaymentSettings')(settings); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  const setRegistration = async (open: boolean) => {
+    if (!db) return; setRegBusy(true); setError('');
+    try { await setDoc(doc(db, 'settings', 'registration'), { open, updatedAt: new Date().toISOString() }, { merge: true }); setRegOpen(open); }
+    catch (e: any) { setError(e.message); } finally { setRegBusy(false); }
+  };
+
+  if (!auth || !db || !functions) return <div className="wrap section"><div className="notice-warn">Firebase configuration missing.</div></div>;
+
+  if (!user || !admin) return <>
+    <PageHead title="সদস্য প্রবেশ" sub="অনুমোদিত অ্যাকাউন্ট দিয়ে প্রবেশ করুন।" />
+    <div className="wrap section narrow">
+      <form className="card pad form login-card" onSubmit={login}>
+        <Field wide label="প্রবেশ আইডি" hint="অক্ষর বা সংখ্যা, বাংলা বা ইংরেজি। ফাঁক ও ড্যাশ বাদ যাবে।">
+          <input type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={adminId} onChange={e => setAdminId(e.target.value)} placeholder="যেমন 4405430" />
+        </Field>
+        <Field wide label="Password"><input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></Field>
+        {user && !admin && <p className="error wide">এই অ্যাকাউন্টে প্রয়োজনীয় অনুমতি নেই।</p>}
+        {error && <p className="error wide">{error}</p>}
+        <button className="btn wide" disabled={busy}>{busy ? 'অপেক্ষা করুন…' : 'Sign in'}</button>
+      </form>
+    </div>
+  </>;
+
+  const pendingCount = payments.filter(p => p.status === 'pending').length;
+  const stats = [
+    { icon: '⏳', value: pendingCount, label: 'পেমেন্ট অপেক্ষমাণ' },
+    { icon: '🎟️', value: regOpen ? 'চালু' : 'বন্ধ', label: 'শিক্ষার্থী নিবন্ধন', tone: regOpen ? 'ok' : 'off' },
+    { icon: '📱', value: settings.bkash || settings.nagad ? 'সেট' : 'নেই', label: 'পেমেন্ট নম্বর', tone: settings.bkash || settings.nagad ? 'ok' : 'off' },
+  ];
+
+  return <>
+    <PageHead title="FYC Admin Dashboard" sub="Payment approvals, registration, exams and upcoming initiatives."><button className="btn ghost sm" onClick={() => signOut(auth!)}>Sign out</button></PageHead>
+    <div className="wrap section dash">
+      <div className="dash-stats">
+        {stats.map(s => <div className="dash-stat" key={s.label}><span className="stat-icon" aria-hidden="true">{s.icon}</span><b className={s.tone === 'ok' ? 'ok' : s.tone === 'off' ? 'off' : ''}>{s.value}</b><small>{s.label}</small></div>)}
+      </div>
+      <div className="tabs dash-tabs">{[['payments', 'পেমেন্ট অনুমোদন'], ['registration', 'রেজিস্ট্রেশন'], ['exam', 'পরীক্ষা তৈরি'], ['event', 'পরবর্তী উদ্যোগ'], ['settings', 'পেমেন্ট নম্বর']].map(([k, v]) => <button className={tab === k ? 'on' : ''} onClick={() => setTab(k)} key={k}>{v}</button>)}</div>
+      {error && <p className="error" role="alert">{error}</p>}
+
+      {tab === 'payments' && <div className="stack">
+        <div className="dash-list-head"><h2>অপেক্ষমাণ পেমেন্ট</h2><span className="dash-count">{pendingCount} টি</span></div>
+        {payments.filter(p => p.status === 'pending').map(p => <article className="card pad stack dash-card" key={p.id}>
+          <div className="row between"><h3>{p.studentName} · {p.roll}</h3><span className="pill pill-upcoming">৳{p.fee} · Pending</span></div>
+          <p className="muted">Class {p.currentClass} · {p.provider} · Receiver {p.receiverNumber}</p>
+          <p>পেমেন্টকারীর নাম: {p.payerName} · নম্বর: {p.senderMobile}</p>
+          <p>Transaction ID: <strong>{p.transactionId}</strong></p>
+          <div className="row gap"><button className="btn" disabled={busy} onClick={() => review(p.id, 'approved')}>Approve</button><button className="btn danger" disabled={busy} onClick={() => review(p.id, 'rejected')}>Reject</button></div>
+        </article>)}
+        {!payments.some(p => p.status === 'pending') && <div className="dash-empty"><span aria-hidden="true">✅</span><strong>কোনো অপেক্ষমাণ পেমেন্ট নেই</strong><p>নতুন পেমেন্ট এলে এখানে দেখা যাবে।</p></div>}
+        {hasMore && <button className="btn ghost" disabled={busy} onClick={loadMore}>আরও ১০০টি আবেদন দেখুন</button>}
+      </div>}
+
+      {tab === 'registration' && <article className="card pad stack dash-card">
+        <div className="row between gap"><div><h2>শিক্ষার্থী রেজিস্ট্রেশন</h2><p className="muted">চালু করলে শিক্ষার্থীরা রেজিস্ট্রেশন ফর্ম জমা দিতে পারবে। বন্ধ থাকলে কেউ জমা দিতে পারবে না।</p></div><span className={`pill ${regOpen ? 'pill-open' : 'pill-closed'}`}>{regOpen ? 'চালু' : 'বন্ধ'}</span></div>
+        <div className="dash-toggle-row">
+          <div><strong>রেজিস্ট্রেশন {regOpen ? 'চালু আছে' : 'বন্ধ আছে'}</strong><p className="muted">{regOpen ? 'এখন শিক্ষার্থীরা আবেদন করতে পারে।' : 'এখন কোনো শিক্ষার্থী আবেদন করতে পারবে না।'}</p></div>
+          <button className={`btn ${regOpen ? 'danger' : ''}`} disabled={regBusy} onClick={() => setRegistration(!regOpen)}>{regBusy ? 'অপেক্ষা করুন…' : regOpen ? 'রেজিস্ট্রেশন বন্ধ করুন' : 'রেজিস্ট্রেশন চালু করুন'}</button>
+        </div>
+        <p className="muted">এই সেটিং Firebase-এ সংরক্ষিত থাকে, তাই রিলোড করলেও একই থাকে।</p>
+      </article>}
+
+      {tab === 'exam' && <form className="card pad form dash-card" onSubmit={saveExam}>
+        <Field label="Exam ID (optional)"><input value={exam.id} onChange={e => setExam({ ...exam, id: e.target.value })} /></Field>
+        <Field label="পরীক্ষার নাম"><input required value={exam.title} onChange={e => setExam({ ...exam, title: e.target.value })} /></Field>
+        <Field label="শুরুর শ্রেণি"><input type="number" min="3" max="12" value={exam.classMin} onChange={e => setExam({ ...exam, classMin: e.target.value })} /></Field>
+        <Field label="শেষ শ্রেণি"><input type="number" min="3" max="12" value={exam.classMax} onChange={e => setExam({ ...exam, classMax: e.target.value })} /></Field>
+        <Field label="ফি (৳)"><input type="number" min="0" value={exam.fee} onChange={e => setExam({ ...exam, fee: e.target.value })} /></Field>
+        <Field label="মেরিট লিস্টে নির্বাচিত শিক্ষার্থী"><input type="number" min="1" max="500" required value={exam.meritListLimit} onChange={e => setExam({ ...exam, meritListLimit: e.target.value })} /></Field>
+        <Field label="পরীক্ষার তারিখ"><input type="date" required value={exam.examDate} onChange={e => setExam({ ...exam, examDate: e.target.value })} /></Field>
+        <Field label="আবেদনের শেষ দিন"><input type="date" required value={exam.regDeadline} onChange={e => setExam({ ...exam, regDeadline: e.target.value })} /></Field>
+        <Field label="ফলাফল প্রকাশের সময়"><input type="datetime-local" value={exam.publishAt} onChange={e => setExam({ ...exam, publishAt: e.target.value })} /></Field>
+        <Field label="সময়"><input type="time" value={exam.time} onChange={e => setExam({ ...exam, time: e.target.value })} /></Field>
+        <Field wide label="প্রশ্ন JSON (অন্তত ১টি MCQ) — [{question, options, answer}]"><textarea rows={8} required value={exam.questions} onChange={e => setExam({ ...exam, questions: e.target.value })} /></Field>
+        <button className="btn wide" disabled={busy}>পরীক্ষা প্রকাশ/সংরক্ষণ</button>
+        {savedExamId && <p className="notice wide">পরীক্ষা সংরক্ষিত। Exam ID: <strong>{savedExamId}</strong> — মেরিট লিস্ট দেখতে এই ID ব্যবহার করুন।</p>}
+      </form>}
+
+      {tab === 'event' && <form className="card pad form dash-card" onSubmit={saveEvent}>
+        <Field wide label="পরবর্তী উদ্যোগের শিরোনাম"><input required value={event.title} onChange={e => setEvent({ ...event, title: e.target.value })} /></Field>
+        <Field wide label="বর্ণনা"><textarea required rows={4} value={event.description} onChange={e => setEvent({ ...event, description: e.target.value })} /></Field>
+        <Field label="তারিখ"><input type="date" required value={event.date} onChange={e => setEvent({ ...event, date: e.target.value })} /></Field>
+        <Field label="সময়"><input type="time" value={event.time} onChange={e => setEvent({ ...event, time: e.target.value })} /></Field>
+        <Field wide label="স্থান"><input value={event.venue} onChange={e => setEvent({ ...event, venue: e.target.value })} /></Field>
+        <button className="btn wide" disabled={busy}>Homepage hero update</button>
+      </form>}
+
+      {tab === 'settings' && <form className="card pad form dash-card" onSubmit={saveSettings}>
+        <Field label="bKash receiving number"><input type="tel" value={settings.bkash} onChange={e => setSettings({ ...settings, bkash: e.target.value })} /></Field>
+        <Field label="Nagad receiving number"><input type="tel" value={settings.nagad} onChange={e => setSettings({ ...settings, nagad: e.target.value })} /></Field>
+        <button className="btn wide" disabled={busy}>Save payment numbers</button>
+      </form>}
+    </div>
+  </>;
 }
