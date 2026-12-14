@@ -48,7 +48,7 @@ export default function Events({ param }: { param: string }) {
         <div className="gallery">
           {data.gallery.map((g, i) => (
             <figure key={g.id}>
-              {g.image ? <img src={g.image} alt={l(g.caption)} /> : <div className={`ph ph-${i % 4}`}><span>{t('ছবি যোগ হবে', 'Photo coming')}</span></div>}
+              {g.image ? <img src={g.image} alt={l(g.caption) || t('FYC গ্যালারির ছবি', 'FYC gallery photo')} loading="lazy" decoding="async" /> : <div className={`ph ph-${i % 4}`}><span>{t('ছবি যোগ হবে', 'Photo coming')}</span></div>}
               <figcaption>{l(g.caption)}</figcaption>
             </figure>
           ))}
