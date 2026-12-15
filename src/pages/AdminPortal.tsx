@@ -6,6 +6,8 @@ import { auth, db, functions } from '../firebase';
 import { Field, PageHead } from '../components/ui';
 import { cleanLoginId as loginId, clearLocalAdmin, getAdminToken, getLocalAdmin, isLocalAdmin, setLocalAdmin } from '../config/admin';
 import { saveRegistrationOpen, useRegistrationOpen } from '../lib/registration';
+import { contentAction, photoToDataUrl, useContent, type Article, type GalleryEntry } from '../lib/content';
+import { deleteApplication, listApplications, reviewApplication, type Application } from '../lib/applications';
 
 const call = (name: string) => httpsCallable(functions!, name);
 
@@ -20,7 +22,10 @@ function authMessage(error: any): string {
 
 const TABS: [string, string, string][] = [
   ['payments', 'পেমেন্ট অনুমোদন', '⏳'],
+  ['applications', 'শিক্ষার্থী আবেদন', '📋'],
   ['registration', 'রেজিস্ট্রেশন', '🎟️'],
+  ['gallery', 'গ্যালারি', '🖼️'],
+  ['articles', 'সংবাদ ও আর্টিকেল', '📰'],
   ['exam', 'পরীক্ষা তৈরি', '📝'],
   ['event', 'পরবর্তী উদ্যোগ', '📅'],
   ['settings', 'পেমেন্ট নম্বর', '📱'],
@@ -37,12 +42,38 @@ export default function AdminPortal() {
   const signedIn = Boolean(localAdmin) || Boolean(user && admin);
   const [exam, setExam] = useState({ id: '', title: '', classMin: '3', classMax: '8', fee: '100', examDate: '', regDeadline: '', publishAt: '', time: '10:00', durationMin: '60', questions: '[]', meritListLimit: '10' });
   const [event, setEvent] = useState({ title: '', description: '', date: '', time: '10:00', venue: 'ফেনী' });
+  const content = useContent();
+  const [apps, setApps] = useState<Application[]>([]);
+  const [appsBusy, setAppsBusy] = useState(false);
+  const [appsFilter, setAppsFilter] = useState<'pending' | 'all'>('pending');
+  const [tick, setTick] = useState(0);
+  const [galleryBusy, setGalleryBusy] = useState(false);
+  const [galleryError, setGalleryError] = useState('');
+  const [galleryNotice, setGalleryNotice] = useState('');
+  const [newGallery, setNewGallery] = useState({ title: '', caption: '', date: '', slots: '1', file: null as File | null });
+  const [galleryEdits, setGalleryEdits] = useState<Record<string, { title: string; caption: string; date: string }>>({});
+  const [articleForm, setArticleForm] = useState({ id: '', title: '', category: 'সংবাদ', date: '', summary: '', body: '' });
+  const [articleBusy, setArticleBusy] = useState(false);
+  const [articleError, setArticleError] = useState('');
+  const [articleNotice, setArticleNotice] = useState('');
+  const [settingsNotice, setSettingsNotice] = useState('');
 
   useEffect(() => auth ? onAuthStateChanged(auth, async u => { setUser(u); setAdmin(false); if (u) { const token = await u.getIdTokenResult(true); setAdmin(token.claims.admin === true); } }) : undefined, []);
   useEffect(() => { if (!db || !signedIn) return; return onSnapshot(query(collection(db, 'paymentRequests'), where('status', '==', 'pending'), orderBy('createdAt', 'desc'), limit(100)), s => { setPayments(s.docs.map(d => ({ id: d.id, ...d.data() }))); setLastPaymentDoc(s.docs[s.docs.length - 1] || null); setHasMore(s.size === 100); }, e => setError(e.message)); }, [signedIn]);
   useEffect(() => { if (!db || !signedIn) return; const stopExams = onSnapshot(collection(db, 'exams'), s => setExamsCount(s.size), () => {}); const stopEvents = onSnapshot(collection(db, 'events'), s => setEventsCount(s.size), () => {}); return () => { stopExams(); stopEvents(); }; }, [signedIn]);
   const loadMore = async () => { if (!db || !lastPaymentDoc) return; setBusy(true); try { const page = await getDocs(query(collection(db, 'paymentRequests'), where('status', '==', 'pending'), orderBy('createdAt', 'desc'), startAfter(lastPaymentDoc), limit(100))); setPayments(prev => [...prev, ...page.docs.map(d => ({ id: d.id, ...d.data() }))]); setLastPaymentDoc(page.docs[page.docs.length - 1] || null); setHasMore(page.size === 100); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   useEffect(() => { if (!db || !signedIn) return; return onSnapshot(doc(db, 'settings', 'payments'), s => { if (s.exists()) setSettings({ bkash: s.data().bkash || '', nagad: s.data().nagad || '' }); }, () => {}); }, [signedIn]);
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    setAppsBusy(true);
+    listApplications().then(rows => { if (live) setApps(rows); }).catch(() => {}).finally(() => { if (live) setAppsBusy(false); });
+    return () => { live = false; };
+  }, [signedIn, tick]);
+  useEffect(() => {
+    if (!content.loaded) return;
+    setSettings(s => ({ bkash: content.paymentSettings.bkash || s.bkash, nagad: content.paymentSettings.nagad || s.nagad }));
+  }, [content.loaded, content.paymentSettings.bkash, content.paymentSettings.nagad]);
 
   /**
    * The temporary local admin (ID 4405430) signs in immediately and gets a server token so the
@@ -77,7 +108,46 @@ export default function AdminPortal() {
   const review = async (id: string, decision: 'approved' | 'rejected') => { setBusy(true); setError(''); try { await call('reviewPayment')({ paymentId: id, decision }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   const saveExam = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { const questions = JSON.parse(exam.questions); if (!Array.isArray(questions)) throw new Error('Questions must be a JSON array'); const saved = await call('saveExam')({ ...exam, classMin: Number(exam.classMin), classMax: Number(exam.classMax), fee: Number(exam.fee), durationMin: Number(exam.durationMin), questions, meritListLimit: Number(exam.meritListLimit), publishAt: exam.publishAt ? new Date(exam.publishAt).toISOString() : '' }); setSavedExamId((saved.data as any).id); setExam({ ...exam, id: '', title: '', questions: '[]' }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   const saveEvent = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await call('saveFeaturedEvent')(event); setEvent({ ...event, title: '', description: '' }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
-  const saveSettings = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await call('savePaymentSettings')(settings); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  const saveSettings = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); setSettingsNotice(''); try { await contentAction('paymentSettings.update', settings); setSettingsNotice('পেমেন্ট নম্বর সংরক্ষিত হয়েছে। এখন শিক্ষার্থীরা রেজিস্ট্রেশনে এই নম্বর দেখতে পাবে।'); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  const reviewApp = async (id: string, decision: 'approved' | 'rejected') => { setBusy(true); setError(''); try { setApps(await reviewApplication(id, decision)); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  const removeApp = async (id: string) => { if (!window.confirm('এই আবেদনটি স্থায়ীভাবে মুছে ফেলবেন?')) return; setBusy(true); setError(''); try { setApps(await deleteApplication(id)); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
+  const editOf = (g: GalleryEntry) => galleryEdits[g.id] || { title: g.title, caption: g.caption, date: g.date || '' };
+  const setGalleryEdit = (g: GalleryEntry, key: 'title' | 'caption' | 'date', value: string) => setGalleryEdits(s => ({ ...s, [g.id]: { ...editOf(g), [key]: value } }));
+  const createGalleryItem = async (e: FormEvent) => {
+    e.preventDefault(); setGalleryError(''); setGalleryNotice('');
+    if (!newGallery.title.trim() || !newGallery.caption.trim()) { setGalleryError('শিরোনাম ও বিবরণ লিখুন।'); return; }
+    setGalleryBusy(true);
+    try {
+      const image = newGallery.file ? await photoToDataUrl(newGallery.file, 1400) : undefined;
+      await contentAction('gallery.create', { title: newGallery.title.trim(), caption: newGallery.caption.trim(), date: newGallery.date, slots: Number(newGallery.slots) || 1, image });
+      setNewGallery({ title: '', caption: '', date: '', slots: '1', file: null });
+      const input = document.getElementById('gallery-new-file') as HTMLInputElement | null;
+      if (input) input.value = '';
+      setGalleryNotice('নতুন গ্যালারি আইটেম যোগ হয়েছে।');
+    } catch (err: any) { setGalleryError(err.message || 'যোগ করা যায়নি।'); } finally { setGalleryBusy(false); }
+  };
+  const addGalleryPhoto = async (item: GalleryEntry, file: File | undefined, input?: HTMLInputElement | null) => {
+    if (!file) return; setGalleryError(''); setGalleryNotice(''); setGalleryBusy(true);
+    try { const image = await photoToDataUrl(file, 1400); await contentAction('gallery.addPhoto', { id: item.id, image }); setGalleryNotice('ছবি যোগ হয়েছে। গ্যালারি পাতায় দেখা যাবে।'); }
+    catch (err: any) { setGalleryError(err.message || 'ছবি যোগ করা যায়নি।'); }
+    finally { setGalleryBusy(false); if (input) input.value = ''; }
+  };
+  const removeGalleryPhoto = async (id: string, url: string) => { if (!window.confirm('এই ছবিটি মুছে ফেলবেন?')) return; setGalleryError(''); setGalleryNotice(''); setGalleryBusy(true); try { await contentAction('gallery.removePhoto', { id, url }); setGalleryNotice('ছবি মুছে ফেলা হয়েছে।'); } catch (err: any) { setGalleryError(err.message || 'মুছার সময় সমস্যা হয়েছে।'); } finally { setGalleryBusy(false); } };
+  const saveGalleryEdit = async (item: GalleryEntry) => { setGalleryError(''); setGalleryNotice(''); setGalleryBusy(true); try { const edit = editOf(item); await contentAction('gallery.update', { id: item.id, ...edit }); setGalleryEdits(s => { const next = { ...s }; delete next[item.id]; return next; }); setGalleryNotice('গ্যালারি আইটেম সংরক্ষিত হয়েছে।'); } catch (err: any) { setGalleryError(err.message || 'সংরক্ষণ করা যায়নি।'); } finally { setGalleryBusy(false); } };
+  const deleteGalleryItem = async (item: GalleryEntry) => { if (!window.confirm('এই গ্যালারি আইটেম ও এর সব ছবি মুছে ফেলবেন?')) return; setGalleryError(''); setGalleryNotice(''); setGalleryBusy(true); try { await contentAction('gallery.delete', { id: item.id }); setGalleryNotice('গ্যালারি আইটেম মুছে ফেলা হয়েছে।'); } catch (err: any) { setGalleryError(err.message || 'মুছার সময় সমস্যা হয়েছে।'); } finally { setGalleryBusy(false); } };
+  const resetArticleForm = () => setArticleForm({ id: '', title: '', category: 'সংবাদ', date: '', summary: '', body: '' });
+  const startEditArticle = (a: Article) => { setArticleError(''); setArticleNotice(''); setArticleForm({ id: a.id, title: a.title, category: a.category || 'সংবাদ', date: a.date || '', summary: a.summary || '', body: (a.body || []).join('\n\n') }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const saveArticle = async (e: FormEvent) => {
+    e.preventDefault(); setArticleError(''); setArticleNotice('');
+    if (!articleForm.title.trim() || !articleForm.summary.trim() || !articleForm.body.trim()) { setArticleError('শিরোনাম, সংক্ষিপ্ত বিবরণ ও মূল লেখা লিখুন।'); return; }
+    setArticleBusy(true);
+    try {
+      await contentAction(articleForm.id ? 'article.update' : 'article.create', { ...articleForm });
+      setArticleNotice(articleForm.id ? 'লেখাটি আপডেট হয়েছে।' : 'নতুন লেখা প্রকাশ হয়েছে।');
+      resetArticleForm();
+    } catch (err: any) { setArticleError(err.message || 'সংরক্ষণ করা যায়নি।'); } finally { setArticleBusy(false); }
+  };
+  const removeArticle = async (a: Article) => { if (!window.confirm('এই লেখাটি মুছে ফেলবেন?')) return; setArticleError(''); setArticleNotice(''); setArticleBusy(true); try { await contentAction('article.delete', { id: a.id }); setArticleNotice('লেখাটি মুছে ফেলা হয়েছে।'); } catch (err: any) { setArticleError(err.message || 'মুছার সময় সমস্যা হয়েছে।'); } finally { setArticleBusy(false); } };
   const setRegistration = async (open: boolean) => {
     setRegBusy(true); setError('');
     try {
@@ -114,12 +184,16 @@ export default function AdminPortal() {
   </>;
 
   const pendingCount = payments.filter(p => p.status === 'pending').length;
-  const stats = [
-    { icon: '⏳', value: pendingCount, label: 'অপেক্ষমাণ পেমেন্ট', sub: 'অনুমোদনের অপেক্ষায়', tone: '' },
+  const pendingApps = apps.filter(a => a.status === 'pending').length;
+  const allStats = [
+    { icon: '📋', value: pendingApps, label: 'অপেক্ষমাণ আবেদন', sub: 'শিক্ষার্থীর নতুন আবেদন', tone: '' },
     { icon: '🎟️', value: regOpen ? 'চালু' : 'বন্ধ', label: 'শিক্ষার্থী নিবন্ধন', sub: regOpen ? 'শিক্ষার্থীরা আবেদন করতে পারছে' : 'নতুন আবেদন বন্ধ আছে', tone: regOpen ? 'ok' : 'off' },
+    { icon: '🖼️', value: content.gallery.length, label: 'গ্যালারি আইটেম', sub: 'গ্যালারি পাতায় প্রকাশিত', tone: '' },
+    { icon: '📰', value: content.articles.length, label: 'সংবাদ ও আর্টিকেল', sub: 'পাঠযোগ্য লেখা', tone: '' },
+    { icon: '⏳', value: pendingCount, label: 'অপেক্ষমাণ পেমেন্ট', sub: 'পুরোনো পেমেন্ট অনুমোদন', tone: '' },
     { icon: '📝', value: examsCount, label: 'পরীক্ষা', sub: 'পোর্টালে প্রকাশিত', tone: '' },
-    { icon: '📅', value: eventsCount, label: 'ইভেন্ট', sub: 'প্রকাশিত কার্যক্রম', tone: '' },
   ];
+  const stats = allStats.slice(0, 4);
   const maxClass = Math.max(1, ...byClass.map(x => x.n));
   const tokenSaved = Boolean(getAdminToken());
 
@@ -179,6 +253,96 @@ export default function AdminPortal() {
           : <p className="muted">সতর্কতা: এই ডিভাইসে সার্ভার সেশন নেই। সুইচ বদলাতে আবার লগইন করুন।</p>}
       </article>}
 
+      {tab === 'applications' && <div className="stack">
+        <div className="dash-list-head">
+          <div><h2>শিক্ষার্থী আবেদন</h2><p className="muted">নতুন আবেদন যাচাই করে অনুমোদন করুন। অনুমোদনের পর শিক্ষার্থী তার রোল নম্বর দিয়ে অবস্থা দেখতে পারবে।</p></div>
+          <div className="tabs">
+            <button className={appsFilter === 'pending' ? 'on' : ''} onClick={() => setAppsFilter('pending')}>যাচাই চলছে ({pendingApps})</button>
+            <button className={appsFilter === 'all' ? 'on' : ''} onClick={() => setAppsFilter('all')}>সব ({apps.length})</button>
+            <button className="btn ghost sm" disabled={appsBusy} onClick={() => setTick(n => n + 1)}>{appsBusy ? 'লোড হচ্ছে…' : 'রিফ্রেশ'}</button>
+          </div>
+        </div>
+        {(appsFilter === 'pending' ? apps.filter(a => a.status === 'pending') : apps).map(a => (
+          <article className="card pad stack dash-card" key={a.id}>
+            <div className="row between gap"><h3>{a.name} · {a.roll}</h3><span className={`pill ${a.status === 'approved' ? 'pill-open' : a.status === 'rejected' ? 'pill-closed' : 'pill-upcoming'}`}>{a.status === 'approved' ? 'অনুমোদিত' : a.status === 'rejected' ? 'প্রত্যাখ্যাত' : 'যাচাই চলছে'}</span></div>
+            <p className="muted">{a.examTitle} · শ্রেণি {a.cls}ম · {a.school} · {a.upazila}</p>
+            <p className="muted">মোবাইল: {a.mobile} · ফি: ৳{a.fee}</p>
+            <div className="row gap">
+              {a.status !== 'approved' && <button className="btn" disabled={busy} onClick={() => reviewApp(a.id, 'approved')}>অনুমোদন করুন</button>}
+              {a.status !== 'rejected' && <button className="btn danger" disabled={busy} onClick={() => reviewApp(a.id, 'rejected')}>প্রত্যাখ্যান করুন</button>}
+              <button className="btn ghost sm" disabled={busy} onClick={() => removeApp(a.id)}>মুছুন</button>
+            </div>
+          </article>
+        ))}
+        {!appsBusy && !(appsFilter === 'pending' ? apps.filter(a => a.status === 'pending') : apps).length && <div className="dash-empty"><span aria-hidden="true">📋</span><strong>{appsFilter === 'pending' ? 'কোনো অপেক্ষমাণ আবেদন নেই' : 'এখনো কোনো আবেদন নেই'}</strong><p>শিক্ষার্থীরা নিবন্ধন করলে এখানে দেখা যাবে।</p></div>}
+      </div>}
+
+      {tab === 'gallery' && <div className="stack">
+        <form className="card pad form dash-card" onSubmit={createGalleryItem}>
+          <div className="wide dash-list-head"><div><span className="eyebrow">নতুন যোগ করুন</span><h2>গ্যালারিতে ছবি যোগ করুন</h2></div></div>
+          <Field wide label="শিরোনাম (বাংলা)"><input value={newGallery.title} onChange={e => setNewGallery({ ...newGallery, title: e.target.value })} placeholder="যেমন: ছাগলনাইয়া উপজেলার পুরস্কার বিতরণী অনুষ্ঠান সম্পন্ন" /></Field>
+          <Field wide label="বিবরণ (Bengali caption)"><textarea rows={3} value={newGallery.caption} onChange={e => setNewGallery({ ...newGallery, caption: e.target.value })} placeholder="অনুষ্ঠান সম্পর্কে দুই-তিন বাক্য লিখুন" /></Field>
+          <Field label="তারিখ (ঐচ্ছিক)"><input type="date" value={newGallery.date} onChange={e => setNewGallery({ ...newGallery, date: e.target.value })} /></Field>
+          <Field label="ছবির সংখ্যা"><select value={newGallery.slots} onChange={e => setNewGallery({ ...newGallery, slots: e.target.value })}><option value="1">একটি ছবি</option><option value="2">২টি ছবি</option><option value="3">৩টি ছবি</option><option value="4">৪টি ছবি (ইভেন্ট অ্যালবাম)</option></select></Field>
+          <Field wide label="ছবি বাছুন (ঐচ্ছিক — পরে যোগও করা যাবে)"><input id="gallery-new-file" type="file" accept="image/*" onChange={e => setNewGallery({ ...newGallery, file: e.target.files?.[0] || null })} /><small>ছবি ফোনে নিজে থেকেই ছোট ও কমপ্রেস হয়ে আপলোড হবে।</small></Field>
+          {galleryError && <p className="error wide" role="alert">{galleryError}</p>}
+          {galleryNotice && <p className="notice wide" role="status">{galleryNotice}</p>}
+          <div className="wide"><button className="btn" disabled={galleryBusy}>{galleryBusy ? 'আপলোড হচ্ছে…' : 'গ্যালারিতে যোগ করুন'}</button></div>
+        </form>
+
+        <div className="dash-list-head"><h2>গ্যালারির আইটেম</h2><span className="dash-count">{content.gallery.length} টি</span></div>
+        {content.gallery.map(g => {
+          const slots = Math.max(1, Math.min(4, g.slots || 1));
+          const edit = editOf(g);
+          return (
+            <article className="card pad stack dash-card admin-gallery-item" key={g.id}>
+              <div className="row between gap"><h3>{g.title || 'ছবি'}</h3><span className="pill pill-open">{g.images.length}/{slots} ছবি</span></div>
+              {slots > 1 && <p className="muted">ইভেন্ট অ্যালবাম: এই আইটেমে সর্বোচ্চ {slots}টি ছবি রাখা যাবে। খালি ঘরের “ছবি যোগ করুন” বোতামে ট্যাপ করে একটি একটি করে ছবি বাছুন।</p>}
+              <div className={`admin-photo-grid ${slots > 1 ? 'four' : 'single'}`}>
+                {Array.from({ length: slots }).map((_, index) => {
+                  const url = g.images[index];
+                  return (
+                    <div className="admin-photo" key={index}>
+                      {url ? <><img src={url} alt={`${g.title} — ${index + 1}`} loading="lazy" /><button className="btn ghost sm" disabled={galleryBusy} onClick={() => removeGalleryPhoto(g.id, url)}>মুছুন</button></> : <label className="file-btn"><span aria-hidden="true">📷</span><span>ছবি যোগ করুন</span><small>ছবি {index + 1}</small><input type="file" accept="image/*" disabled={galleryBusy} onChange={e => addGalleryPhoto(g, e.target.files?.[0], e.currentTarget)} /></label>}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="admin-inline-form">
+                <Field label="শিরোনাম"><input value={edit.title} onChange={e => setGalleryEdit(g, 'title', e.target.value)} /></Field>
+                <Field label="তারিখ"><input type="date" value={edit.date} onChange={e => setGalleryEdit(g, 'date', e.target.value)} /></Field>
+                <Field wide label="বিবরণ"><textarea rows={2} value={edit.caption} onChange={e => setGalleryEdit(g, 'caption', e.target.value)} /></Field>
+                <div className="wide row gap"><button className="btn sm" disabled={galleryBusy} onClick={() => saveGalleryEdit(g)}>সংরক্ষণ করুন</button><button className="btn ghost sm" disabled={galleryBusy} onClick={() => deleteGalleryItem(g)}>আইটেম মুছুন</button></div>
+              </div>
+            </article>
+          );
+        })}
+        {!content.gallery.length && <div className="dash-empty"><span aria-hidden="true">🖼️</span><strong>গ্যালারিতে এখনো কোনো আইটেম নেই</strong><p>উপরের ফর্ম দিয়ে প্রথম ছবি যোগ করুন।</p></div>}
+      </div>}
+
+      {tab === 'articles' && <div className="stack">
+        <form className="card pad form dash-card" onSubmit={saveArticle}>
+          <div className="wide dash-list-head"><div><span className="eyebrow">{articleForm.id ? 'সম্পাদনা' : 'নতুন লেখা'}</span><h2>{articleForm.id ? 'সংবাদ / আর্টিকেল সম্পাদনা করুন' : 'নতুন সংবাদ বা আর্টিকেল লিখুন'}</h2></div>{articleForm.id && <button className="btn ghost sm" type="button" onClick={resetArticleForm}>বাতিল</button>}</div>
+          <Field wide label="শিরোনাম"><input value={articleForm.title} onChange={e => setArticleForm({ ...articleForm, title: e.target.value })} placeholder="যেমন: ছাগলনাইয়া উপজেলার পুরস্কার বিতরণী অনুষ্ঠান সম্পন্ন" /></Field>
+          <Field label="বিভাগ"><select value={articleForm.category} onChange={e => setArticleForm({ ...articleForm, category: e.target.value })}><option value="সংবাদ">সংবাদ</option><option value="গাইড">গাইড</option><option value="পরামর্শ">পরামর্শ</option><option value="পরিচিতি">পরিচিতি</option><option value="নোটিশ">নোটিশ</option></select></Field>
+          <Field label="তারিখ"><input type="date" value={articleForm.date} onChange={e => setArticleForm({ ...articleForm, date: e.target.value })} /></Field>
+          <Field wide label="সংক্ষিপ্ত বিবরণ"><textarea rows={2} value={articleForm.summary} onChange={e => setArticleForm({ ...articleForm, summary: e.target.value })} placeholder="তালিকায় দেখানো এক-দুই বাক্যের সারমর্ম" /></Field>
+          <Field wide label="মূল লেখা" hint="প্রতিটি অনুচ্ছেদ আলাদা করতে একটি খালি লাইন দিন।"><textarea rows={8} value={articleForm.body} onChange={e => setArticleForm({ ...articleForm, body: e.target.value })} /></Field>
+          {articleError && <p className="error wide" role="alert">{articleError}</p>}
+          {articleNotice && <p className="notice wide" role="status">{articleNotice}</p>}
+          <div className="wide"><button className="btn" disabled={articleBusy}>{articleBusy ? 'সংরক্ষণ হচ্ছে…' : articleForm.id ? 'লেখা আপডেট করুন' : 'লেখা প্রকাশ করুন'}</button></div>
+        </form>
+        <div className="dash-list-head"><h2>প্রকাশিত লেখা</h2><span className="dash-count">{content.articles.length} টি</span></div>
+        {content.articles.map(a => (
+          <article className="card pad stack dash-card" key={a.id}>
+            <div className="row between gap"><h3>{a.title}</h3><span className="chip">{a.category || 'সংবাদ'}</span></div>
+            <p className="muted">{a.date} · {a.summary}</p>
+            <div className="row gap"><button className="btn sm" onClick={() => startEditArticle(a)}>সম্পাদনা</button><button className="btn ghost sm" disabled={articleBusy} onClick={() => removeArticle(a)}>মুছুন</button><a className="btn ghost sm" href={`#articles.${a.id}`}>পাতা দেখুন</a></div>
+          </article>
+        ))}
+        {!content.articles.length && <div className="dash-empty"><span aria-hidden="true">📰</span><strong>এখনো কোনো লেখা নেই</strong><p>উপরের ফর্ম দিয়ে প্রথম সংবাদ লিখুন।</p></div>}
+      </div>}
+
       {tab === 'exam' && <form className="card pad form dash-card" onSubmit={saveExam}>
         <Field label="Exam ID (optional)"><input value={exam.id} onChange={e => setExam({ ...exam, id: e.target.value })} /></Field>
         <Field label="পরীক্ষার নাম"><input required value={exam.title} onChange={e => setExam({ ...exam, title: e.target.value })} /></Field>
@@ -207,7 +371,8 @@ export default function AdminPortal() {
       {tab === 'settings' && <form className="card pad form dash-card" onSubmit={saveSettings}>
         <Field label="bKash receiving number"><input type="tel" value={settings.bkash} onChange={e => setSettings({ ...settings, bkash: e.target.value })} /></Field>
         <Field label="Nagad receiving number"><input type="tel" value={settings.nagad} onChange={e => setSettings({ ...settings, nagad: e.target.value })} /></Field>
-        <button className="btn wide" disabled={busy}>Save payment numbers</button>
+        {settingsNotice && <p className="notice wide" role="status">{settingsNotice}</p>}
+        <button className="btn wide" disabled={busy}>{busy ? 'সংরক্ষণ হচ্ছে…' : 'পেমেন্ট নম্বর সংরক্ষণ করুন'}</button>
       </form>}
     </div>
   </>;
