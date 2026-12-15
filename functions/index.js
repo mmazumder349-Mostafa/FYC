@@ -2,6 +2,7 @@ const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { createHash } = require('node:crypto');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
 const { FieldPath, FieldValue, Timestamp, getFirestore } = require('firebase-admin/firestore');
 
 initializeApp();
@@ -29,6 +30,31 @@ function validMobile(value) { return typeof value === 'string' && /^01[3-9][0-9]
 function pickPublicExam(exam) {
   return Object.fromEntries(PUBLIC_EXAM_FIELDS.filter((key) => Object.prototype.hasOwnProperty.call(exam, key)).map((key) => [key, exam[key]]));
 }
+
+
+/**
+ * Creates student Auth accounts only while the Firestore registration switch is open.
+ * The client never receives permission to create accounts directly.
+ */
+exports.createStudentAccount = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+  const mobile = String(request.data?.mobile || '').replace(/\\D/g, '');
+  const password = request.data?.password;
+  if (!/^01[3-9][0-9]{8}$/.test(mobile)) throw new HttpsError('invalid-argument', 'Enter a valid Bangladeshi mobile number.');
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128) throw new HttpsError('invalid-argument', 'Password must be between 8 and 128 characters.');
+  const registrationSnap = await db.collection('settings').doc('registration').get();
+  if (!registrationSnap.exists || registrationSnap.data().open !== true) {
+    throw new HttpsError('failed-precondition', 'Registration is closed right now.');
+  }
+  const email = `${mobile}@students.fyc.invalid`;
+  try {
+    const user = await getAuth().createUser({ email, password, disabled: false });
+    const customToken = await getAuth().createCustomToken(user.uid);
+    return { customToken, uid: user.uid };
+  } catch (error) {
+    if (error.code === 'auth/email-already-exists') throw new HttpsError('already-exists', 'An account with this mobile number already exists. Please sign in.');
+    throw new HttpsError('internal', 'Could not create the student account.');
+  }
+});
 
 exports.submitApplication = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
   const uid = requireUser(request);
