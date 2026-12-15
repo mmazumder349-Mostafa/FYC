@@ -4,7 +4,7 @@ import { collection, onSnapshot, query, where, limit, doc } from 'firebase/fires
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../firebase';
 import { Field, PageHead } from '../components/ui';
-import { localRegistrationOpen } from '../lib/registration';
+import { useRegistrationOpen } from '../lib/registration';
 
 type Exam = { id: string; title: { bn?: string; en?: string } | string; classMin: number; classMax: number; fee: number; examDate: string; regDeadline: string; active: boolean };
 const callable = <T,>(name: string) => httpsCallable<Record<string, unknown>, T>(functions!, name);
@@ -25,15 +25,14 @@ export default function Apply() {
   const [answers, setAnswers] = useState<number[]>([]);
   const [examResult, setExamResult] = useState<any>(null);
   const [remaining, setRemaining] = useState(0);
-  // Registration is closed until an admin turns it on in settings/registration.
-  const [regOpen, setRegOpen] = useState(localRegistrationOpen());
+  // Registration state is shared by the site server, so every device sees the same switch.
+  const regOpen = useRegistrationOpen();
   useEffect(() => {
     if (!db) return;
     const stop = onSnapshot(query(collection(db, 'exams'), where('active','==',true)), snap => setExams(snap.docs.map(d => ({id:d.id,...d.data()} as Exam))), e => setError(e.message));
-    const stopSettings = onSnapshot(doc(db, 'settings', 'payments'), snap => { if(snap.exists()) setSettings({bkash:snap.data().bkash||'',nagad:snap.data().nagad||''}); });
-    const stopRegistration = onSnapshot(doc(db, 'settings', 'registration'), snap => setRegOpen(Boolean(snap.exists() && snap.data().open === true) || localRegistrationOpen()), e => setError(e.message));
+    const stopSettings = onSnapshot(doc(db, 'settings', 'payments'), snap => { if(snap.exists()) setSettings({bkash:snap.data().bkash||'',nagad:snap.data().nagad||''}); }, () => {});
     const stopAuth = auth ? onAuthStateChanged(auth, setUser) : () => {};
-    return () => { stop(); stopSettings(); stopRegistration(); stopAuth(); };
+    return () => { stop(); stopSettings(); stopAuth(); };
   }, []);
   useEffect(() => {
     if (!db || !user) { setMyPayments([]); return; }
@@ -90,6 +89,10 @@ export default function Apply() {
     finally { setBusy(false); }
   };
   const logout = async()=>{if(auth) await signOut(auth); setStep(1);setSuccess(null);};
+  const approvedCount = myPayments.filter(p=>p.status==='approved').length;
+  const rejectedCount = myPayments.filter(p=>p.status==='rejected').length;
+  const pendingCount = Math.max(0, myPayments.length - approvedCount - rejectedCount);
+  const pct = (n:number) => myPayments.length ? Math.round((n / myPayments.length) * 100) : 0;
   if(!auth||!db||!functions) return <div className="wrap section"><div className="notice-warn">Firebase configuration is incomplete. Please contact FYC.</div></div>;
   if(user && step===1 && mode==='register') {
     // Existing signed-in students can still see their payment status and log out.
@@ -129,8 +132,9 @@ export default function Apply() {
           <div className="wide row gap"><button className="btn" disabled={busy||!regOpen||(step===3&&!settings[form.provider as 'bkash'|'nagad'])}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':step===2&&mode==='login'?'লগইন করুন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
         </form>
       </div>}
-      {user&&<section className="card pad stack student-dash"><div className="row between dash-list-head"><div><span className="eyebrow">আমার ড্যাশবোর্ড</span><h3>আমার পেমেন্টের অবস্থা</h3></div><div className="row gap"><button className="btn ghost sm" onClick={()=>{setSuccess(null);setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button><button className="btn ghost sm" onClick={logout}>লগআউট</button></div></div>
-        <div className="student-stats"><div><b>{myPayments.length}</b><small>মোট আবেদন</small></div><div><b>{myPayments.filter(p=>p.status==='approved').length}</b><small>অনুমোদিত</small></div><div><b>{myPayments.filter(p=>p.status!=='approved').length}</b><small>অপেক্ষমাণ</small></div></div>
+      {user&&<section className="card pad stack student-dash dash-card"><div className="row between dash-list-head"><div><span className="eyebrow">আমার ড্যাশবোর্ড</span><h3>আমার আবেদন ও পেমেন্টের অবস্থা</h3></div><div className="row gap"><button className="btn sm" onClick={()=>{setSuccess(null);setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button><button className="btn ghost sm" onClick={logout}>লগআউট</button></div></div>
+        <div className="dash-stats student-stats"><div className="dash-stat"><span className="stat-icon" aria-hidden="true">📄</span><b>{myPayments.length}</b><small>মোট আবেদন</small></div><div className="dash-stat"><span className="stat-icon" aria-hidden="true">✅</span><b className="ok">{approvedCount}</b><small>অনুমোদিত</small></div><div className="dash-stat"><span className="stat-icon" aria-hidden="true">⏳</span><b className="off">{pendingCount}</b><small>যাচাই চলছে</small></div></div>
+        {myPayments.length>0&&<div className="status-summary"><div className="status-bar" role="img" aria-label={`অনুমোদিত ${pct(approvedCount)}%, যাচাই চলছে ${pct(pendingCount)}%, প্রত্যাখ্যাত ${pct(rejectedCount)}%`}><i className="seg-ok" style={{width:`${pct(approvedCount)}%`}}/><i className="seg-wait" style={{width:`${pct(pendingCount)}%`}}/><i className="seg-off" style={{width:`${pct(rejectedCount)}%`}}/></div><div className="status-legend"><span><i className="seg-ok"/>অনুমোদিত {approvedCount}</span><span><i className="seg-wait"/>যাচাই চলছে {pendingCount}</span><span><i className="seg-off"/>প্রত্যাখ্যাত {rejectedCount}</span></div></div>}
         <div className="student-list">{myPayments.map(p=><article key={p.id} className="student-row"><div className="student-row-main"><strong>{p.roll}</strong><small>৳{p.fee} · {p.provider}</small></div><span className={`pill ${p.status==='approved'?'pill-open':p.status==='rejected'?'pill-closed':'pill-upcoming'}`}>{p.status==='approved'?'অনুমোদিত':p.status==='rejected'?'প্রত্যাখ্যাত':'যাচাই চলছে'}</span>{p.status==='approved'&&<button className="btn sm" disabled={busy} onClick={()=>startExam(p.examId)}>পরীক্ষা শুরু করুন</button>}</article>)}</div>
         {!myPayments.length&&<div className="dash-empty"><span aria-hidden="true">📄</span><strong>এখনো কোনো আবেদন নেই</strong><p>আপনার প্রথম আবেদন করলে এখানে দেখা যাবে।</p></div>}
       </section>}
