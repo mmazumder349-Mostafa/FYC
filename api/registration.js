@@ -1,4 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 /**
  * Shared registration on/off state for the whole site.
@@ -11,21 +13,33 @@ const apiToken = process.env.VERCEL_API_TOKEN || '';
 const secret = process.env.ADMIN_SESSION_SECRET || '';
 const itemsUrl = `https://api.vercel.com/v1/edge-config/${edgeConfigId}/items${teamId ? `?teamId=${encodeURIComponent(teamId)}` : ''}`;
 
+function firestoreDb() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '';
+  if (!raw) throw new Error('Firebase service account is not configured on the server.');
+  const serviceAccount = JSON.parse(raw);
+  const app = getApps()[0] || initializeApp({ credential: cert(serviceAccount), projectId: serviceAccount.project_id });
+  return getFirestore(app);
+}
+
 async function readOpen() {
-  const response = await fetch(itemsUrl, { headers: { Authorization: `Bearer ${apiToken}` }, cache: 'no-store' });
-  if (!response.ok) throw new Error(`Could not read the registration state (${response.status}).`);
-  const items = await response.json();
-  const item = Array.isArray(items) ? items.find((entry) => entry && entry.key === 'registrationOpen') : null;
-  return Boolean(item && item.value === true);
+  const snap = await firestoreDb().collection('settings').doc('registration').get();
+  return snap.exists && snap.data().open === true;
 }
 
 async function writeOpen(open) {
-  const response = await fetch(itemsUrl, {
-    method: 'PATCH',
-    headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ items: [{ operation: 'upsert', key: 'registrationOpen', value: open }] }),
-  });
-  if (!response.ok) throw new Error(`Could not save the registration state (${response.status}).`);
+  await firestoreDb().collection('settings').doc('registration').set({
+    open,
+    updatedAt: FieldValue.serverTimestamp(),
+    source: 'fyc-admin-portal',
+  }, { merge: true });
+  if (edgeConfigId && apiToken) {
+    const response = await fetch(itemsUrl, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [{ operation: 'upsert', key: 'registrationOpen', value: open }] }),
+    });
+    if (!response.ok) console.error(`FYC legacy Edge Config sync failed (${response.status}).`);
+  }
   return open;
 }
 
@@ -48,10 +62,6 @@ function verifyToken(token) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    if (!edgeConfigId || !apiToken) {
-      res.status(503).json({ error: 'Registration service is not configured.' });
-      return;
-    }
     if (req.method === 'GET') {
       res.status(200).json({ open: await readOpen() });
       return;
