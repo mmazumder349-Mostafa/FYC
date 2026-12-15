@@ -18,6 +18,7 @@ import './styles.css';
 import './styles-refinement.css';
 import './styles-motion-dash.css';
 import './styles-fyc-theme.css';
+import './styles-overhaul.css';
 
 function Logo() {
   return <a href="#home" className="logo"><span className="logo-mark" aria-hidden="true">✦</span><div><strong>FYC</strong><small>For Your Community</small></div></a>;
