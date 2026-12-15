@@ -1,43 +1,77 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { collection, onSnapshot, orderBy, query, limit, doc, getDocs, setDoc, startAfter, where } from 'firebase/firestore';
+import { collection, onSnapshot, orderBy, query, limit, doc, getDocs, startAfter, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../firebase';
 import { Field, PageHead } from '../components/ui';
-import { cleanLoginId as loginId, clearLocalAdmin, getLocalAdmin, isLocalAdmin, setLocalAdmin } from '../config/admin';
-import { localRegistrationOpen, setLocalRegistrationOpen } from '../lib/registration';
+import { cleanLoginId as loginId, clearLocalAdmin, getAdminToken, getLocalAdmin, isLocalAdmin, setLocalAdmin } from '../config/admin';
+import { saveRegistrationOpen, useRegistrationOpen } from '../lib/registration';
 
 const call = (name: string) => httpsCallable(functions!, name);
+
+/** Turn Firebase Auth errors into short Bengali messages. */
+function authMessage(error: any): string {
+  const code = String(error?.code || '');
+  if (['auth/invalid-credential', 'auth/user-not-found', 'auth/wrong-password', 'auth/invalid-email'].includes(code)) return 'আইডি বা পাসওয়ার্ড সঠিক নয়।';
+  if (code === 'auth/too-many-requests') return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।';
+  if (code === 'auth/network-request-failed') return 'ইন্টারনেট সংযোগ পাওয়া যায়নি। আবার চেষ্টা করুন।';
+  return error?.message || 'প্রবেশ করা যায়নি। আবার চেষ্টা করুন।';
+}
+
+const TABS: [string, string, string][] = [
+  ['payments', 'পেমেন্ট অনুমোদন', '⏳'],
+  ['registration', 'রেজিস্ট্রেশন', '🎟️'],
+  ['exam', 'পরীক্ষা তৈরি', '📝'],
+  ['event', 'পরবর্তী উদ্যোগ', '📅'],
+  ['settings', 'পেমেন্ট নম্বর', '📱'],
+];
 
 export default function AdminPortal() {
   const [user, setUser] = useState<User | null>(null), [admin, setAdmin] = useState(false), [adminId, setAdminId] = useState(''), [password, setPassword] = useState('');
   const [payments, setPayments] = useState<any[]>([]), [settings, setSettings] = useState({ bkash: '', nagad: '' }), [error, setError] = useState(''), [busy, setBusy] = useState(false), [tab, setTab] = useState('payments');
   const [lastPaymentDoc, setLastPaymentDoc] = useState<any>(null), [hasMore, setHasMore] = useState(false), [savedExamId, setSavedExamId] = useState('');
-  const [regOpen, setRegOpen] = useState(localRegistrationOpen()), [regBusy, setRegBusy] = useState(false);
+  const [regBusy, setRegBusy] = useState(false), [examsCount, setExamsCount] = useState(0), [eventsCount, setEventsCount] = useState(0);
   /** Temporary local admin session (no Firebase user). See src/config/admin.ts. */
   const [localAdmin, setLocalAdminState] = useState(getLocalAdmin);
+  const regOpen = useRegistrationOpen();
   const signedIn = Boolean(localAdmin) || Boolean(user && admin);
   const [exam, setExam] = useState({ id: '', title: '', classMin: '3', classMax: '8', fee: '100', examDate: '', regDeadline: '', publishAt: '', time: '10:00', durationMin: '60', questions: '[]', meritListLimit: '10' });
   const [event, setEvent] = useState({ title: '', description: '', date: '', time: '10:00', venue: 'ফেনী' });
 
   useEffect(() => auth ? onAuthStateChanged(auth, async u => { setUser(u); setAdmin(false); if (u) { const token = await u.getIdTokenResult(true); setAdmin(token.claims.admin === true); } }) : undefined, []);
   useEffect(() => { if (!db || !signedIn) return; return onSnapshot(query(collection(db, 'paymentRequests'), where('status', '==', 'pending'), orderBy('createdAt', 'desc'), limit(100)), s => { setPayments(s.docs.map(d => ({ id: d.id, ...d.data() }))); setLastPaymentDoc(s.docs[s.docs.length - 1] || null); setHasMore(s.size === 100); }, e => setError(e.message)); }, [signedIn]);
+  useEffect(() => { if (!db || !signedIn) return; const stopExams = onSnapshot(collection(db, 'exams'), s => setExamsCount(s.size), () => {}); const stopEvents = onSnapshot(collection(db, 'events'), s => setEventsCount(s.size), () => {}); return () => { stopExams(); stopEvents(); }; }, [signedIn]);
   const loadMore = async () => { if (!db || !lastPaymentDoc) return; setBusy(true); try { const page = await getDocs(query(collection(db, 'paymentRequests'), where('status', '==', 'pending'), orderBy('createdAt', 'desc'), startAfter(lastPaymentDoc), limit(100))); setPayments(prev => [...prev, ...page.docs.map(d => ({ id: d.id, ...d.data() }))]); setLastPaymentDoc(page.docs[page.docs.length - 1] || null); setHasMore(page.size === 100); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
-  useEffect(() => { if (!db || !signedIn) return; return onSnapshot(doc(db, 'settings', 'payments'), s => { if (s.exists()) setSettings({ bkash: s.data().bkash || '', nagad: s.data().nagad || '' }); }); }, [signedIn]);
-  useEffect(() => { if (!db || !signedIn) return; return onSnapshot(doc(db, 'settings', 'registration'), s => setRegOpen(Boolean(s.exists() && s.data().open === true) || localRegistrationOpen()), e => setError(e.message)); }, [signedIn]);
+  useEffect(() => { if (!db || !signedIn) return; return onSnapshot(doc(db, 'settings', 'payments'), s => { if (s.exists()) setSettings({ bkash: s.data().bkash || '', nagad: s.data().nagad || '' }); }, () => {}); }, [signedIn]);
 
-  /** Firebase sign-in first. The local fallback in src/config/admin.ts runs only when Firebase fails. */
+  /**
+   * The temporary local admin (ID 4405430) signs in immediately and gets a server token so the
+   * registration switch works for every visitor. Real Firebase admin accounts keep working too.
+   */
   const login = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
     const id = loginId(adminId);
     if (!id) { setError('প্রবেশ আইডি দিন।'); setBusy(false); return; }
+    if (!password) { setError('পাসওয়ার্ড দিন।'); setBusy(false); return; }
+    if (isLocalAdmin(id, password)) {
+      let token: string | null = null;
+      try {
+        const response = await fetch('/api/admin-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, password }) });
+        if (response.ok) token = (await response.json()).token || null;
+      } catch { /* site server unreachable: sign in on this device only */ }
+      setLocalAdmin(token);
+      setLocalAdminState(true);
+      setPassword('');
+      setBusy(false);
+      return;
+    }
     try {
       if (!auth) throw new Error('Firebase Auth is not configured');
-      await signInWithEmailAndPassword(auth, `${id}@admins.fyc.invalid`, password);
-    } catch (e: any) {
-      if (isLocalAdmin(id, password)) { setLocalAdmin(); setLocalAdminState(true); setPassword(''); }
-      else setError(e.message);
-    } finally { setBusy(false); }
+      const credential = await signInWithEmailAndPassword(auth, `${id}@admins.fyc.invalid`, password);
+      const token = await credential.user.getIdTokenResult(true);
+      if (token.claims.admin !== true) { await signOut(auth); setError('এই অ্যাকাউন্টে প্রয়োজনীয় অনুমতি নেই।'); }
+      else setPassword('');
+    } catch (e: any) { setError(authMessage(e)); } finally { setBusy(false); }
   };
   const logout = async () => { clearLocalAdmin(); setLocalAdminState(false); setPayments([]); setError(''); try { if (auth) await signOut(auth); } catch { /* already signed out */ } };
   const review = async (id: string, decision: 'approved' | 'rejected') => { setBusy(true); setError(''); try { await call('reviewPayment')({ paymentId: id, decision }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
@@ -45,14 +79,17 @@ export default function AdminPortal() {
   const saveEvent = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await call('saveFeaturedEvent')(event); setEvent({ ...event, title: '', description: '' }); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   const saveSettings = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); try { await call('savePaymentSettings')(settings); } catch (e: any) { setError(e.message); } finally { setBusy(false); } };
   const setRegistration = async (open: boolean) => {
-    setRegBusy(true); setError(''); setLocalRegistrationOpen(open);
-    // The temporary local admin has no Firebase admin rights, so it uses the browser flag only.
-    if (localAdmin) { setRegOpen(open); setRegBusy(false); return; }
+    setRegBusy(true); setError('');
     try {
-      if (!db) throw new Error('Firebase is not configured');
-      await setDoc(doc(db, 'settings', 'registration'), { open, updatedAt: new Date().toISOString() }, { merge: true }); setRegOpen(open);
-    } catch (e: any) { setError(e.message); } finally { setRegBusy(false); }
+      await saveRegistrationOpen(open, getAdminToken());
+    } catch (e: any) { setError(e.message || 'সেটিং সংরক্ষণ করা যায়নি।'); } finally { setRegBusy(false); }
   };
+
+  const byClass = useMemo(() => {
+    const counts = new Map<number, number>();
+    payments.filter(p => p.status === 'pending').forEach(p => { const cls = Number(p.currentClass) || 0; counts.set(cls, (counts.get(cls) || 0) + 1); });
+    return [3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(cls => ({ cls, n: counts.get(cls) || 0 })).filter(x => x.n > 0);
+  }, [payments]);
 
   if (!auth || !db || !functions) return <div className="wrap section"><div className="notice-warn">Firebase configuration missing.</div></div>;
 
@@ -60,31 +97,62 @@ export default function AdminPortal() {
     <PageHead title="সদস্য প্রবেশ" sub="অনুমোদিত অ্যাকাউন্ট দিয়ে প্রবেশ করুন।" />
     <div className="wrap section narrow">
       <form className="card pad form login-card" onSubmit={login}>
+        <div className="wide login-intro">
+          <span className="login-mark" aria-hidden="true">✦</span>
+          <div><h2>FYC স্টাফ পোর্টাল</h2><p className="muted">পেমেন্ট অনুমোদন, রেজিস্ট্রেশন ও পরীক্ষা পরিচালনার জন্য প্রবেশ করুন।</p></div>
+        </div>
         <Field wide label="প্রবেশ আইডি" hint="অক্ষর বা সংখ্যা, বাংলা বা ইংরেজি। ফাঁক ও ড্যাশ বাদ যাবে।">
           <input type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={adminId} onChange={e => setAdminId(e.target.value)} placeholder="যেমন 4405430" />
         </Field>
         <Field wide label="Password"><input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></Field>
         {user && !admin && <p className="error wide">এই অ্যাকাউন্টে প্রয়োজনীয় অনুমতি নেই।</p>}
-        {error && <p className="error wide">{error}</p>}
-        <button className="btn wide" disabled={busy}>{busy ? 'অপেক্ষা করুন…' : 'Sign in'}</button>
+        {error && <p className="error wide" role="alert">{error}</p>}
+        <button className="btn wide lg" disabled={busy}>{busy ? 'অপেক্ষা করুন…' : 'Sign in'}</button>
+        <p className="muted wide login-note">লগইন হয়ে গেলে এই ডিভাইসে সেশন সংরক্ষিত থাকবে।</p>
       </form>
     </div>
   </>;
 
   const pendingCount = payments.filter(p => p.status === 'pending').length;
   const stats = [
-    { icon: '⏳', value: pendingCount, label: 'পেমেন্ট অপেক্ষমাণ' },
-    { icon: '🎟️', value: regOpen ? 'চালু' : 'বন্ধ', label: 'শিক্ষার্থী নিবন্ধন', tone: regOpen ? 'ok' : 'off' },
-    { icon: '📱', value: settings.bkash || settings.nagad ? 'সেট' : 'নেই', label: 'পেমেন্ট নম্বর', tone: settings.bkash || settings.nagad ? 'ok' : 'off' },
+    { icon: '⏳', value: pendingCount, label: 'অপেক্ষমাণ পেমেন্ট', sub: 'অনুমোদনের অপেক্ষায়', tone: '' },
+    { icon: '🎟️', value: regOpen ? 'চালু' : 'বন্ধ', label: 'শিক্ষার্থী নিবন্ধন', sub: regOpen ? 'শিক্ষার্থীরা আবেদন করতে পারছে' : 'নতুন আবেদন বন্ধ আছে', tone: regOpen ? 'ok' : 'off' },
+    { icon: '📝', value: examsCount, label: 'পরীক্ষা', sub: 'পোর্টালে প্রকাশিত', tone: '' },
+    { icon: '📅', value: eventsCount, label: 'ইভেন্ট', sub: 'প্রকাশিত কার্যক্রম', tone: '' },
   ];
+  const maxClass = Math.max(1, ...byClass.map(x => x.n));
+  const tokenSaved = Boolean(getAdminToken());
 
   return <>
-    <PageHead title="FYC Admin Dashboard" sub="Payment approvals, registration, exams and upcoming initiatives."><button className="btn ghost sm" onClick={logout}>Sign out</button></PageHead>
+    <PageHead title="FYC Admin Dashboard" sub="Payment approvals, registration, exams and upcoming initiatives.">
+      <div className="row between dash-head-row">
+        <div className="row gap">
+          <span className="pill pill-open">অ্যাডমিন</span>
+          <span className="muted">{localAdmin ? 'স্টাফ পোর্টাল' : 'Firebase অ্যাডমিন'}</span>
+        </div>
+        <button className="btn ghost sm" onClick={logout}>Sign out</button>
+      </div>
+    </PageHead>
     <div className="wrap section dash">
       <div className="dash-stats">
-        {stats.map(s => <div className="dash-stat" key={s.label}><span className="stat-icon" aria-hidden="true">{s.icon}</span><b className={s.tone === 'ok' ? 'ok' : s.tone === 'off' ? 'off' : ''}>{s.value}</b><small>{s.label}</small></div>)}
+        {stats.map(s => <div className="dash-stat" key={s.label}><span className="stat-icon" aria-hidden="true">{s.icon}</span><b className={s.tone === 'ok' ? 'ok' : s.tone === 'off' ? 'off' : ''}>{s.value}</b><small>{s.label}</small><em className="stat-sub">{s.sub}</em></div>)}
       </div>
-      <div className="tabs dash-tabs">{[['payments', 'পেমেন্ট অনুমোদন'], ['registration', 'রেজিস্ট্রেশন'], ['exam', 'পরীক্ষা তৈরি'], ['event', 'পরবর্তী উদ্যোগ'], ['settings', 'পেমেন্ট নম্বর']].map(([k, v]) => <button className={tab === k ? 'on' : ''} onClick={() => setTab(k)} key={k}>{v}</button>)}</div>
+
+      <div className="dash-overview">
+        <article className="card pad dash-card dash-chart-card">
+          <div className="dash-list-head"><div><span className="eyebrow">এক নজরে</span><h2>শ্রেণি অনুযায়ী অপেক্ষমাণ আবেদন</h2></div><span className="dash-count">{pendingCount} টি</span></div>
+          {byClass.length ? <div className="dash-bars">{byClass.map(item => <div className="dash-bar-row" key={item.cls}><span>শ্রেণি {item.cls}</span><div className="dash-bar-track"><i style={{ width: `${Math.round((item.n / maxClass) * 100)}%` }} /></div><b>{item.n}</b></div>)}</div>
+            : <div className="dash-empty"><span aria-hidden="true">📊</span><strong>এখনো কোনো অপেক্ষমাণ আবেদন নেই</strong><p>নতুন পেমেন্ট এলে এখানে শ্রেণিভিত্তিক হিসাব দেখা যাবে।</p></div>}
+        </article>
+        <article className="card pad dash-card dash-quick">
+          <div className="dash-list-head"><div><span className="eyebrow">দ্রুত কাজ</span><h2>কোথায় যাবেন</h2></div></div>
+          <div className="quick-grid">
+            {TABS.map(([key, label, icon]) => <button key={key} className={`quick-tile ${tab === key ? 'on' : ''}`} onClick={() => setTab(key)}><span aria-hidden="true">{icon}</span><strong>{label}</strong></button>)}
+          </div>
+        </article>
+      </div>
+
+      <div className="tabs dash-tabs" role="tablist">{TABS.map(([k, label, icon]) => <button role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} key={k}><span aria-hidden="true">{icon}</span> {label}</button>)}</div>
       {error && <p className="error" role="alert">{error}</p>}
 
       {tab === 'payments' && <div className="stack">
@@ -106,8 +174,9 @@ export default function AdminPortal() {
           <div><strong>রেজিস্ট্রেশন {regOpen ? 'চালু আছে' : 'বন্ধ আছে'}</strong><p className="muted">{regOpen ? 'এখন শিক্ষার্থীরা আবেদন করতে পারে।' : 'এখন কোনো শিক্ষার্থী আবেদন করতে পারবে না।'}</p></div>
           <button className={`btn ${regOpen ? 'danger' : ''}`} disabled={regBusy} onClick={() => setRegistration(!regOpen)}>{regBusy ? 'অপেক্ষা করুন…' : regOpen ? 'রেজিস্ট্রেশন বন্ধ করুন' : 'রেজিস্ট্রেশন চালু করুন'}</button>
         </div>
-        <p className="muted">এই সেটিং Firebase-এ সংরক্ষিত থাকে, তাই রিলোড করলেও একই থাকে।</p>
-        {localAdmin && <p className="muted">স্থানীয় অ্যাডমিন লগইন: এই সুইচটি এখন কেবল এই ব্রাউজারে কাজ করে। স্বাভাবিক অ্যাডমিন লগইন ঠিক হলে সব শিক্ষার্থীর জন্য কাজ করবে।</p>}
+        {tokenSaved
+          ? <p className="muted">এই সুইচটি সার্ভারে সংরক্ষিত হয়। তাই সব ডিভাইসের শিক্ষার্থীরা সঙ্গে সঙ্গে একই অবস্থা দেখবে।</p>
+          : <p className="muted">সতর্কতা: এই ডিভাইসে সার্ভার সেশন নেই। সুইচ বদলাতে আবার লগইন করুন।</p>}
       </article>}
 
       {tab === 'exam' && <form className="card pad form dash-card" onSubmit={saveExam}>
