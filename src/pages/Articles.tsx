@@ -1,20 +1,101 @@
-import { useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { db } from '../firebase';
-import { useApp } from '../lib/app';
-import { PageHead } from '../components/ui';
+import { useApp, go } from '../lib/app';
+import { PageHead, EmptyState } from '../components/ui';
+import { useContent } from '../lib/content';
 
-type Bilingual = { bn?: string; en?: string } | string;
-type Article = { id:string; title:Bilingual; excerpt?:Bilingual; body?:Bilingual; content?:Bilingual; coverImage?:string; category?:Bilingual; author?:string; publishedAt?:any; date?:string; published?:boolean };
-const value=(v:Bilingual|undefined,lang:'bn'|'en')=>typeof v==='string'?v:(v?.[lang]||v?.en||v?.bn||'');
-const dateOf=(v:any)=>{if(!v)return '';const d=v?.toDate?v.toDate():new Date(v);return Number.isNaN(+d)?'':d.toLocaleDateString('bn-BD',{day:'numeric',month:'long',year:'numeric'});};
+/** News & articles list and detail view (#articles and #articles.<id>). */
+export default function Articles({ param }: { param: string }) {
+  const { t, date } = useApp();
+  const content = useContent();
+  const articles = content.articles;
+  const active = param ? articles.find((a) => a.id === param) : null;
 
-export default function Articles({param}:{param:string}){
- const {t,lang}=useApp();const [items,setItems]=useState<Article[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
- useEffect(()=>{if(!db){setLoading(false);setError(t('ডাটাবেস সংযোগ পাওয়া যায়নি।','Database connection is unavailable.'));return;}
-  return onSnapshot(query(collection(db,'articles'),where('published','==',true)),snap=>{setItems(snap.docs.map(d=>({id:d.id,...d.data()} as Article)).sort((a,b)=>{const av=a.publishedAt?.toMillis?.() ?? (Date.parse(a.date||'') || 0);const bv=b.publishedAt?.toMillis?.() ?? (Date.parse(b.date||'') || 0);return bv-av;}));setLoading(false);setError('');},e=>{setError(e.message);setLoading(false);});
- },[]);
- const article=useMemo(()=>items.find(x=>x.id===param),[items,param]);
- if(param&&article)return <><PageHead title={value(article.title,lang)} sub={value(article.category,lang)||t('FYC প্রকাশনা','FYC publication')}/><article className="wrap section article-detail"><a className="article-back" href="#articles">← {t('সব আর্টিকেল','All articles')}</a>{article.coverImage&&<img className="article-cover" src={article.coverImage} alt="" loading="lazy"/>}<div className="article-meta">{article.author&&<span>{article.author}</span>}{dateOf(article.publishedAt||article.date)&&<time>{dateOf(article.publishedAt||article.date)}</time>}</div><div className="article-body">{value(article.body||article.content,lang)||value(article.excerpt,lang)}</div></article></>;
- return <><PageHead title={t('আর্টিকেল ও জ্ঞানচর্চা','Articles & Ideas')} sub={t('গণিত, যুক্তি, অলিম্পিয়াড প্রস্তুতি এবং FYC-এর শিক্ষামূলক প্রকাশনা।','Mathematics, logical thinking, olympiad preparation and educational stories from FYC.')}/><section className="wrap section"><div className="article-intro"><span className="eyebrow">FYC · THINK · LEARN · GROW</span><h2>{t('জিজ্ঞাসা থেকে আবিষ্কার','From Curiosity to Discovery')}</h2><p>{t('সমস্যা সমাধান, গণিতচর্চা ও শিক্ষার্থীদের অভিজ্ঞতা নিয়ে প্রকাশিত লেখা পড়ুন।','Explore articles on problem-solving, mathematical thinking and student experiences.')}</p></div>{loading?<p className="empty">{t('আর্টিকেল লোড হচ্ছে…','Loading articles…')}</p>:error?<p className="notice-warn">{error}</p>:!items.length?<p className="empty">{t('এখনো কোনো আর্টিকেল প্রকাশিত হয়নি।','No articles have been published yet.')}</p>:<div className="article-grid">{items.map(item=><article className="article-card" key={item.id}>{item.coverImage?<img src={item.coverImage} alt="" loading="lazy"/>:<div className="article-art"><span>∑</span><small>FYC / IDEAS</small></div>}<div className="article-card-content">{value(item.category,lang)&&<span className="article-category">{value(item.category,lang)}</span>}<h3><a href={'#articles.'+item.id}>{value(item.title,lang)}</a></h3><p>{value(item.excerpt,lang)||value(item.body||item.content,lang).slice(0,170)}</p><div className="article-card-foot"><span>{dateOf(item.publishedAt||item.date)}</span><a href={'#articles.'+item.id}>{t('পড়ুন','Read article')} ↗</a></div></div></article>)}</div>}</section></>;
+  if (param) {
+    if (!content.loaded) return <><PageHead title={t('সংবাদ ও আর্টিকেল', 'News & articles')} /><div className="wrap section narrow"><p className="loading-line">{t('লেখাটি লোড হচ্ছে…', 'Loading the article…')}</p></div></>;
+    if (!active) return (
+      <>
+        <PageHead title={t('সংবাদ ও আর্টিকেল', 'News & articles')} />
+        <div className="wrap section narrow">
+          <EmptyState icon="📰" title={t('লেখাটি পাওয়া যায়নি', 'Article not found')} text={t('লেখাটি সরানো হয়েছে অথবা লিংকটি ভুল।', 'The article was removed or the link is wrong.')}>
+            <button className="btn" onClick={() => go('articles')}>{t('সব সংবাদ দেখুন', 'All articles')}</button>
+          </EmptyState>
+        </div>
+      </>
+    );
+    const galleryItem = active.galleryId ? content.gallery.find((g) => g.id === active.galleryId) : null;
+    const photos = galleryItem?.images || [];
+    const more = articles.filter((a) => a.id !== active.id).slice(0, 3);
+    return (
+      <>
+        <PageHead title={t('সংবাদ ও আর্টিকেল', 'News & articles')} sub={t('FYC-এর সর্বশেষ খবর, গাইড ও পরামর্শ।', 'Latest FYC news, guides and tips.')}>
+          <button className="btn ghost sm article-back" onClick={() => go('articles')}>← {t('সব সংবাদ', 'All articles')}</button>
+        </PageHead>
+        <article className="wrap section narrow article-detail">
+          <div className="article-meta">
+            <span className="chip">{active.category || t('সংবাদ', 'News')}</span>
+            {active.date && <span className="muted">{date(active.date)}</span>}
+          </div>
+          <h1>{active.title}</h1>
+          {active.titleEn && <p className="article-sub">{active.titleEn}</p>}
+          <p className="article-lead">{active.summary}</p>
+          <div className="article-body">
+            {active.body.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+          </div>
+          {galleryItem && (
+            <section className="card pad article-gallery">
+              <div className="dash-list-head"><h2>{t('অনুষ্ঠানের ছবি', 'Event photos')}</h2><span className="dash-count">{galleryItem.images.length}/{galleryItem.slots || 4}</span></div>
+              {photos.length ? (
+                <div className="gallery-photos four">
+                  {photos.map((url, index) => <img key={url} src={url} alt={`${active.title} — ${index + 1}`} loading="lazy" decoding="async" />)}
+                </div>
+              ) : (
+                <p className="muted">{t('অনুষ্ঠানের ছবিগুলো শীঘ্রই গ্যালারিতে যোগ করা হবে।', 'Event photos will be added to the gallery soon.')}</p>
+              )}
+              <button className="btn ghost sm" onClick={() => go('gallery')}>{t('গ্যালারি দেখুন', 'View the gallery')} →</button>
+            </section>
+          )}
+          {!!more.length && (
+            <section className="article-more">
+              <h2>{t('আরও পড়ুন', 'Read more')}</h2>
+              <div className="article-grid">
+                {more.map((item) => (
+                  <button key={item.id} className="article-card" onClick={() => go(`articles.${item.id}`)}>
+                    <span className="article-card-top"><span className="chip">{item.category || t('সংবাদ', 'News')}</span>{item.date && <span className="muted">{date(item.date)}</span>}</span>
+                    <strong>{item.title}</strong>
+                    <small>{item.summary}</small>
+                    <i>{t('পড়ুন', 'Read')} →</i>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </article>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHead title={t('সংবাদ ও আর্টিকেল', 'News & articles')} sub={t('FYC-এর কার্যক্রম, নোটিশ, গাইড ও পরামর্শ এক জায়গায়।', 'FYC activities, notices, guides and tips in one place.')} />
+      <div className="wrap section">
+        {!content.loaded && <p className="loading-line">{t('সংবাদ লোড হচ্ছে…', 'Loading articles…')}</p>}
+        {content.loaded && !articles.length && (
+          <EmptyState icon="📰" title={t('এখনো কোনো লেখা প্রকাশ হয়নি', 'No articles yet')} text={t('অ্যাডমিন সংবাদ বা আর্টিকেল যোগ করলে এখানে দেখা যাবে।', 'Articles added by an admin will appear here.')}>
+            <button className="btn" onClick={() => go('gallery')}>{t('গ্যালারি দেখুন', 'View the gallery')}</button>
+          </EmptyState>
+        )}
+        {!!articles.length && (
+          <div className="article-grid">
+            {articles.map((article) => (
+              <button key={article.id} className="article-card" onClick={() => go(`articles.${article.id}`)}>
+                <span className="article-card-top"><span className="chip">{article.category || t('সংবাদ', 'News')}</span>{article.date && <span className="muted">{date(article.date)}</span>}</span>
+                <strong>{article.title}</strong>
+                <small>{article.summary}</small>
+                <i>{t('সম্পূর্ণ পড়ুন', 'Read article')} →</i>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
 }

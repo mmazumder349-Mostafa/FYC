@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useApp, useData, go, statusOf, type Status } from '../lib/app';
-import { ExamCard, PageHead, StatusPill, DaysBadge, Tabs } from '../components/ui';
+import { ExamCard, PageHead, StatusPill, DaysBadge, Tabs, EmptyState } from '../components/ui';
+import { useContent } from '../lib/content';
 import { SubjectFilter, sortExams } from './Home';
 import { SUBJECTS, type Subject } from '../services/dataService';
 
 export default function Exams() {
   const { t, num } = useApp();
-  const exams = useData().exams;
+  const content = useContent();
+  const allExams = useData().exams;
+  const exams = allExams;
   const [subject, setSubject] = useState<Subject | 'all'>('all');
   const [status, setStatus] = useState<Status | 'all'>('all');
   const [level, setLevel] = useState('all');
@@ -44,7 +47,17 @@ export default function Exams() {
           </select>
         </div>
         <div className="grid">{list.map((e) => <ExamCard key={e.id} exam={e} />)}</div>
-        {!list.length && <p className="empty">{t('কিছু পাওয়া যায়নি। ফিল্টার বদলে দেখুন।', 'Nothing matches. Try changing the filters.')}</p>}
+        {!list.length && !content.loaded && !allExams.length && <p className="loading-line">{t('পরীক্ষা লোড হচ্ছে…', 'Loading exams…')}</p>}
+        {!list.length && content.loaded && !allExams.length && (
+          <EmptyState icon="📝" title={t('এখনো কোনো পরীক্ষা প্রকাশ করা হয়নি', 'No exams have been published yet')} text={t('নতুন পরীক্ষার ঘোষণা এলে এখানে দেখা যাবে। ততক্ষণ মক টেস্ট দিয়ে অনুশীলন করুন।', 'New exams will be announced here. You can practise with a mock test meanwhile.')}>
+            <button className="btn" onClick={() => go('mock')}>{t('মক টেস্ট দিন', 'Take a mock test')}</button>
+          </EmptyState>
+        )}
+        {!list.length && allExams.length > 0 && (
+          <EmptyState icon="🔍" title={t('কিছু পাওয়া যায়নি', 'Nothing matches')} text={t('ফিল্টার বদলে আবার খুঁজুন।', 'Try changing the filters.')}>
+            <button className="btn ghost" onClick={() => { setSubject('all'); setStatus('all'); setLevel('all'); setCls(0); setQuery(''); }}>{t('ফিল্টার মুছুন', 'Clear filters')}</button>
+          </EmptyState>
+        )}
       </div>
     </>
   );
@@ -54,7 +67,7 @@ export function ExamDetail({ id }: { id: string }) {
   const { t, l, num, date, time } = useApp();
   const exam = useData().exams.find((e) => e.id === id);
   const [tab, setTab] = useState<'overview' | 'syllabus' | 'rules'>('overview');
-  if (!exam) return <div className="wrap section"><p className="empty">{t('পরীক্ষাটি পাওয়া যায়নি।', 'Exam not found.')} <a href="#exams">{t('সব পরীক্ষা', 'All exams')}</a></p></div>;
+  if (!exam) return <div className="wrap section"><EmptyState icon="🔍" title={t('পরীক্ষাটি পাওয়া যায়নি', 'Exam not found')} text={t('পরীক্ষাটি সরানো হয়েছে অথবা লিংকটি ভুল।', 'The exam was removed or the link is wrong.')}><button className="btn" onClick={() => go('exams')}>{t('সব পরীক্ষা দেখুন', 'All exams')}</button></EmptyState></div>;
   const open = statusOf(exam) === 'open';
   return (
     <>

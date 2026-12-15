@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp, useData, today } from '../lib/app';
-import { PageHead, Tabs } from '../components/ui';
+import { PageHead, Tabs, EmptyState } from '../components/ui';
 import { saveFile } from '../lib/files';
 import { dataService, SUBJECTS, type MockSet, type Subject } from '../services/dataService';
 import { SubjectFilter } from './Home';
@@ -98,7 +98,7 @@ export default function Mock() {
                       <button className="btn" onClick={() => { setActive(s); window.scrollTo(0, 0); }}>{t('শুরু করুন', 'Start test')}</button>
                     </article>
                   ))}
-                  {!mockSets.length&&<p className="empty">{t('এখনো কোনো মক পরীক্ষা প্রকাশ করা হয়নি।','No practice tests have been published yet.')}</p>}
+                  {!mockSets.length&&<div className="wide"><EmptyState icon="⏱️" title={t('এখনো কোনো মক পরীক্ষা প্রকাশ হয়নি','No practice tests yet')} text={t('অ্যাডমিন মক পরীক্ষা যোগ করলে এখানে দেখা যাবে।','Mock tests will appear here when added by the admin.')} /></div>}
                 </div>
                 <aside className="card pad">
                   <h3>{t('সেরা স্কোরার', 'Top scorers')}</h3>
@@ -123,6 +123,7 @@ export default function Mock() {
                       {openId === b.id && <pre>{b.content}</pre>}
                     </li>
                   ))}
+                  {!data.bank.filter((b) => subject === 'all' || b.subject === subject).length && <li className="notice-empty">{t('প্রশ্নব্যাংক ও সিলেবাস এখনো যোগ করা হয়নি। শীঘ্রই এখানে দেখা যাবে।','No past papers or syllabus guides have been added yet.')}</li>}
                 </ul>
               </>
             )}
