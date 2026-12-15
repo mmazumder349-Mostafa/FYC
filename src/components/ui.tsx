@@ -79,13 +79,26 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
   );
 }
 
-export function Field({ label, children, hint, wide }: { label: string; children: ReactNode; hint?: string; wide?: boolean }) {
+export function Field({ label, children, hint, error, wide }: { label: string; children: ReactNode; hint?: string; error?: string; wide?: boolean }) {
   return (
-    <label className={`field ${wide ? 'wide' : ''}`}>
+    <label className={`field ${wide ? 'wide' : ''} ${error ? 'has-error' : ''}`}>
       <span>{label}</span>
       {children}
-      {hint && <small>{hint}</small>}
+      {hint && !error && <small>{hint}</small>}
+      {error && <em className="field-err" role="alert">{error}</em>}
     </label>
+  );
+}
+
+/** Clean Bengali empty state with an icon, short text and an optional next step. */
+export function EmptyState({ icon = '✦', title, text, children }: { icon?: string; title: string; text?: string; children?: ReactNode }) {
+  return (
+    <div className="empty-state">
+      <span className="empty-icon" aria-hidden="true">{icon}</span>
+      <strong>{title}</strong>
+      {text && <p>{text}</p>}
+      {children && <div className="empty-actions">{children}</div>}
+    </div>
   );
 }
 

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore, t
 import { dataService, type Exam, type L } from '../services/dataService';
 import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useContent } from './content';
 
 export type Lang = 'bn' | 'en';
 const bnDigits = '০১২৩৪৫৬৭৮৯';
@@ -61,7 +62,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 export function useData() {
   useSyncExternalStore(dataService.subscribe, dataService.getVersion);
-  return dataService.get();
+  const content = useContent();
+  const data = dataService.get();
+  // Exams and mock tests saved on the site server are merged with any Firestore records.
+  const merge = <T extends { id: string }>(primary: T[], extra: T[]) => {
+    if (!extra.length) return primary;
+    const seen = new Set(primary.map((item) => item.id));
+    return [...primary, ...extra.filter((item) => !seen.has(item.id))];
+  };
+  return {
+    ...data,
+    exams: merge(data.exams, content.exams),
+    mockSets: merge(data.mockSets, content.mockSets),
+  };
 }
 
 /* Hash routing with plain "#name" / "#name.param" fragments. */
