@@ -1,0 +1,48 @@
+/* FYC Olympiad design system — adapted from the supplied Finanex reference. */
+:root{--bg:#f6f7fc;--card:#fff;--fg:#101b45;--muted:#697493;--line:#e6e9f3;--brand:#6045dc;--brand-fg:#fff;--soft:#f1efff;--accent:#f4a4c4;--danger:#c63c5c;--danger-soft:#fff0f4;--blue:#2f65d9;--blue-soft:#edf2ff;--hero:#07164c;--hero-fg:#fff;--shadow:0 12px 34px rgba(24,31,77,.075);color-scheme:light}
+body{background:var(--bg);color:var(--fg);font-family:Inter,"Noto Sans Bengali","Hind Siliguri",system-ui,sans-serif}
+h1,h2,h3,h4{font-family:Inter,"Noto Sans Bengali","Hind Siliguri",system-ui,sans-serif;letter-spacing:-.025em}
+a{color:#5d45d8}
+header.top{background:rgba(5,17,65,.96);border-bottom:1px solid #29366e}
+.top nav a{color:#e1e7ff}.top nav a:hover,.top nav a[aria-current]{background:#202e75;color:#fff}
+.logo-mark{background:linear-gradient(135deg,#f0a3c4,#6849e8);box-shadow:0 8px 20px #6849e833}
+.btn{background:linear-gradient(115deg,#f18fb8,#7451ee);border:0;border-radius:11px;box-shadow:0 8px 20px #7753df28}
+.btn.ghost,.btn.alt{background:#f0edff;color:#4d3ab6;border:1px solid #ded7ff}
+.btn.ghost:hover:not(:disabled){background:#e8e2ff;color:#39258f}
+.page-head{background:linear-gradient(120deg,#09164d,#172c79);border:0;color:#fff;padding-block:34px}
+.page-head h1,.page-head p{color:#fff}.page-head p{opacity:.82}
+.hero{background:linear-gradient(125deg,#061343 0%,#0c226d 62%,#38258e 100%);color:#fff}
+.hero:before{background:radial-gradient(circle at 85% 22%,#a36be955,transparent 27%),linear-gradient(110deg,transparent 35%,#f5a5ce12)}
+.hero p{color:#e0e5ff}.eyebrow{color:#a99bff}
+.hero-visual-mark{color:#fff;text-shadow:0 16px 55px #927bff77}
+.hero-floating{background:#ffffff18;border:1px solid #ffffff38;backdrop-filter:blur(12px)}
+.hero-location{color:#d2d9ff;border-color:#ffffff2a}
+.card,.list,.ticket,.exam-card,.event,.mock-card{background:#fff;border-color:#e6e9f3;box-shadow:0 10px 28px rgba(24,31,77,.06)}
+.card{border-radius:18px}
+.spotlight{background:linear-gradient(110deg,#0a174e,#1b2e7a);border:0;color:#fff}.spotlight p{color:#e0e5ff}
+.pill-open,.tag-routine{background:#e6f8f1;color:#147653}.pill-closed,.tag-general{background:#fff0f4;color:#bd3f60}
+.pill-upcoming,.pill-gold,.tag-seat{background:#fff4e5;color:#a56813}.pill-results,.tag-result{background:#edf2ff;color:#315cc2}
+.chip{background:#f0edff;color:#5541b6}.tabs button{background:#fff;color:#53607d;border-color:#e4e6f1}.tabs button.on{background:#6045dc;border-color:#6045dc;color:#fff}
+input,select,textarea{background:#fff;color:#182449;border-color:#dfe3ef}input::placeholder{color:#8b94aa}
+.meta{border-color:#e7e9f1}.ticket{border-top-color:#7451ee}
+.exam-banner{border:0}.sub-math{background:linear-gradient(120deg,#243f9e,#7154e9)}.sub-iq{background:linear-gradient(120deg,#44349b,#9166dc)}.sub-science{background:linear-gradient(120deg,#146b83,#3b9ab0)}.sub-english{background:linear-gradient(120deg,#a04475,#e080ad)}.sub-general{background:linear-gradient(120deg,#946018,#d89b38)}
+.dashboard-stats>div,.dash-stat,.student-stats>div{background:linear-gradient(145deg,#fff,#f7f5ff);border-color:#e8e5f6}
+.dashboard-stats b,.dash-stat b,.stats b{color:#5b45cf}
+.feature-tile{background:linear-gradient(145deg,#fff,#f7f4ff);color:#17234d;border-color:#e9e4fb;box-shadow:0 10px 28px rgba(24,31,77,.055)}
+.feature-tile small{color:#707b99}.feature-tile i{color:#7451ee}
+.community-intro{background:linear-gradient(125deg,#09164d,#34258e);color:#fff}
+.empty{background:#fff;border-color:#e3e5f0;color:#697493}
+.list>li:hover{background:#f8f7ff}
+.student-row,.dash-toggle-row,.quick-tile{background:#f8f7ff;border-color:#e7e4f6;color:#29345c}
+.dash-empty{background:#faf9ff;border-color:#ded9f3}
+footer{background:#07133f;border-color:#202e67;color:#e5e9ff}.foot a{color:#c9c2ff}.copy{border-color:#26366f;color:#abb6df}
+.mobile-dock{background:rgba(255,255,255,.96);border:1px solid #e4e1f3;box-shadow:0 12px 35px #19245a20;backdrop-filter:blur(18px)}
+.mobile-dock a{color:#7b819b}.mobile-dock a.active{color:#6045dc}.mobile-dock a.active .dock-icon{background:#f0edff;color:#6045dc;box-shadow:none}
+.article-intro{padding:26px;border-radius:20px;background:linear-gradient(120deg,#0a174e,#30258a);color:#fff}.article-intro h2{margin:8px 0}.article-intro p{color:#e0e5ff;max-width:65ch}
+.article-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:18px}
+.article-card{overflow:hidden;border:1px solid #e7e6f2;border-radius:18px;background:#fff;box-shadow:0 10px 28px #18204d0d;display:flex;flex-direction:column}
+.article-card>img,.article-art{width:100%;height:190px;object-fit:cover}.article-art{display:flex;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 75% 20%,#9c83ff88,transparent 32%),linear-gradient(130deg,#07164c,#4830a5);color:#fff}.article-art span{font-size:5rem;font-weight:800}.article-art small{letter-spacing:.18em}
+.article-card-content{padding:20px;display:flex;flex-direction:column;gap:9px;flex:1}.article-category{font-size:.72rem;font-weight:800;color:#7152dc;text-transform:uppercase;letter-spacing:.1em}.article-card h3 a{color:#111d4a}.article-card p{color:#6d7894;font-size:.91rem;line-height:1.7}.article-card-foot{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:auto;padding-top:12px;border-top:1px solid #eef0f6;font-size:.8rem;color:#7b849c}.article-card-foot a{font-weight:800}
+.article-detail{max-width:900px}.article-back{font-weight:700}.article-cover{width:100%;max-height:440px;object-fit:cover;border-radius:18px}.article-meta{display:flex;gap:14px;color:#79829b;font-size:.85rem}.article-body{white-space:pre-wrap;font-size:1.04rem;line-height:2;color:#273354;background:#fff;border:1px solid #e8eaf2;border-radius:18px;padding:clamp(20px,5vw,42px)}
+@media(max-width:700px){.mobile-dock{min-height:66px;bottom:calc(8px + env(safe-area-inset-bottom,0px));left:12px;right:12px;padding:6px 7px}.mobile-dock a{min-width:0;font-size:.69rem}.mobile-dock a .dock-icon{width:36px;height:30px;border-radius:10px}.hero{padding-block:34px 22px}.article-intro{padding:20px}.article-card>img,.article-art{height:160px}.article-body{font-size:1rem}}
+@media(prefers-reduced-motion:reduce){.article-card,.article-card *{transition:none!important;animation:none!important}}
