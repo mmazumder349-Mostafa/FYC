@@ -69,7 +69,7 @@ service cloud.firestore {
     match /counters/{counterId} {
       allow read, write: if false;
     }
-    match /notices/{noticeId} {
+    match /articles/{articleId} {\n      allow read: if resource.data.published == true || isAdmin();\n      allow write: if isAdmin();\n    }\n    match /notices/{noticeId} {
       allow read: if resource.data.active == true || isAdmin();
       allow write: if isAdmin();
     }
