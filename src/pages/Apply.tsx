@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'firebase/auth';
+import { signInWithCustomToken, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'firebase/auth';
 import { collection, onSnapshot, query, where, limit, doc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../firebase';
@@ -64,7 +64,7 @@ export default function Apply() {
   const submit = async (e:FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      if (!regOpen) throw new Error('রেজিস্ট্রেশন এখন বন্ধ আছে। / Registration is closed right now.');
+      if (mode === 'register' && !regOpen) throw new Error('রেজিস্ট্রেশন এখন বন্ধ আছে। / Registration is closed right now.');
       if (step===1) {
         const cls=Number(form.currentClass), mobile=cleanMobile(form.mobile);
         if(!form.name.trim()||!form.school.trim()||!Number.isInteger(cls)||cls<3||cls>12||!/^01[3-9]\d{8}$/.test(mobile)||!form.examId) throw new Error('সব তথ্য সঠিকভাবে পূরণ করুন।');
@@ -74,7 +74,8 @@ export default function Apply() {
         if(form.password.length<8||(mode==='register'&&form.password!==form.confirm)) throw new Error('পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে এবং দুটি পাসওয়ার্ড মিলতে হবে।');
         if(!auth) throw new Error('Firebase Authentication সেটআপ করা হয়নি।');
         if(mode==='login') { await signInWithEmailAndPassword(auth,loginId(form.mobile),form.password); setStep(4); return; }
-        if(!auth.currentUser) await createUserWithEmailAndPassword(auth,loginId(form.mobile),form.password);
+        const created = await callable<{customToken:string}>('createStudentAccount')({ mobile: cleanMobile(form.mobile), password: form.password });
+        await signInWithCustomToken(auth, created.data.customToken);
         setStep(3); return;
       }
       if(!auth?.currentUser) throw new Error('আগে লগইন সম্পন্ন করুন।');
@@ -103,8 +104,8 @@ export default function Apply() {
       {success ? <div className="card pad apply-success"><div className="success-orbit">✓</div><span className="pill pill-open">আবেদন জমা হয়েছে</span><h2>আপনার আবেদন গ্রহণ করা হয়েছে!</h2><p>রোল নম্বর: <strong>{success.roll}</strong></p><p>ফি: ৳{success.fee} · পেমেন্ট: Admin approval pending</p><p>অ্যাডমিন আপনার Transaction ID যাচাই করার পর পরীক্ষাটি চালু হবে।</p><button className="btn" onClick={()=>{setSuccess(null);setStep(1);setForm(s=>({...s,transactionId:'',payerName:'',senderMobile:''}));}}>আরেকটি আবেদন</button></div>
       : step===4 ? <div className="card pad stack"><div className="success-orbit">✓</div><h2>আপনি লগইন করেছেন</h2><p>আপনার আবেদন ও পেমেন্টের অবস্থা নিচে দেখুন।</p><button className="btn" onClick={()=>{setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button></div> : <div className="card pad stack">
         <div className="steps"><span className={step>=1?'active':''}>১ · ব্যক্তিগত তথ্য</span><span className={step>=2?'active':''}>২ · অ্যাকাউন্ট</span><span className={step>=3?'active':''}>৩ · পেমেন্ট</span></div>
-        <div className="row between"><h2>{mode==='register'?'নতুন আবেদন':'শিক্ষার্থী লগইন'}</h2><button className="btn ghost sm" type="button" onClick={()=>{setMode(mode==='register'?'login':'register');setStep(2);setError('');}}>{mode==='register'?'আগে অ্যাকাউন্ট আছে? লগইন':'নতুন অ্যাকাউন্ট তৈরি'}</button></div>
-        {!regOpen&&<div className="notice-warn reg-closed" role="status"><strong>রেজিস্ট্রেশন বন্ধ আছে</strong><p>Registration is currently closed.</p><p className="muted">অ্যাডমিন রেজিস্ট্রেশন চালু করলে আপনি আবেদন করতে পারবেন। An admin must turn registration on before you can apply.</p></div>}
+        <div className="row between"><h2>{mode==='register'?'নতুন শিক্ষার্থী নিবন্ধন':'শিক্ষার্থী লগইন'}</h2><button className="btn ghost sm" type="button" onClick={()=>{setMode(mode==='register'?'login':'register');setStep(2);setError('');}}>{mode==='register'?'আগে অ্যাকাউন্ট আছে? লগইন':'নতুন অ্যাকাউন্ট তৈরি'}</button></div>
+        {!regOpen&&mode==='register'&&<div className="notice-warn reg-closed" role="status"><strong>নতুন শিক্ষার্থী নিবন্ধন বর্তমানে বন্ধ</strong><p>New student registration is currently closed.</p><p className="muted">আগে থেকে অ্যাকাউন্ট থাকলে লগইন করতে পারবেন। নতুন অ্যাকাউন্ট তৈরি করতে Admin-এর রেজিস্ট্রেশন চালু করার অপেক্ষা করুন।</p><button className="btn ghost" type="button" onClick={()=>{setMode('login');setStep(2);setError('');}}>আগে অ্যাকাউন্ট আছে? লগইন করুন</button></div>}
         <form className="form" onSubmit={submit}>
           {step===1 && <>
             <Field wide label="পরীক্ষা নির্বাচন"><select required value={form.examId} onChange={e=>update('examId',e.target.value)}><option value="">পরীক্ষা নির্বাচন করুন</option>{(form.currentClass?eligible:exams).map(x=><option key={x.id} value={x.id}>{typeof x.title==='string'?x.title:x.title.bn} · ৳{x.fee}</option>)}</select></Field>
@@ -129,7 +130,7 @@ export default function Apply() {
             <Field wide label="Transaction ID"><input required value={form.transactionId} onChange={e=>update('transactionId',e.target.value)} /></Field>
           </>}
           {error&&<p className="error wide">{error}</p>}
-          <div className="wide row gap"><button className="btn" disabled={busy||!regOpen||(step===3&&!settings[form.provider as 'bkash'|'nagad'])}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':step===2&&mode==='login'?'লগইন করুন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
+          <div className="wide row gap"><button className="btn" disabled={busy||(mode==='register'&&!regOpen)||(step===3&&!settings[form.provider as 'bkash'|'nagad'])}>{busy?'অপেক্ষা করুন…':step===3?'আবেদন জমা দিন':step===2&&mode==='login'?'লগইন করুন':'পরবর্তী ধাপ'}</button>{step>1&&<button className="btn ghost" type="button" onClick={()=>setStep(step-1)}>পেছনে</button>}</div>
         </form>
       </div>}
       {user&&<section className="card pad stack student-dash dash-card"><div className="row between dash-list-head"><div><span className="eyebrow">আমার ড্যাশবোর্ড</span><h3>আমার আবেদন ও পেমেন্টের অবস্থা</h3></div><div className="row gap"><button className="btn sm" onClick={()=>{setSuccess(null);setMode('register');setStep(1);setForm(s=>({...s,examId:'',name:'',currentClass:'',school:'',upazila:'',payerName:'',senderMobile:'',transactionId:''}));}}>নতুন পরীক্ষায় আবেদন</button><button className="btn ghost sm" onClick={logout}>লগআউট</button></div></div>
