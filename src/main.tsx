@@ -14,10 +14,10 @@ import Events from './pages/Events';
 import Gallery from './pages/Gallery';
 import Info from './pages/Info';
 import Articles from './pages/Articles';
-import './styles-fyc-theme.css';
 import './styles.css';
 import './styles-refinement.css';
 import './styles-motion-dash.css';
+import './styles-fyc-theme.css';
 
 function Logo() {
   return <a href="#home" className="logo"><span className="logo-mark" aria-hidden="true">✦</span><div><strong>FYC</strong><small>For Your Community</small></div></a>;
