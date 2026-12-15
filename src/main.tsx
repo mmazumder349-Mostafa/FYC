@@ -15,6 +15,7 @@ import Gallery from './pages/Gallery';
 import Info from './pages/Info';
 import './styles.css';
 import './styles-refinement.css';
+import './styles-motion-dash.css';
 
 function Logo() {
   return <a href="#home" className="logo"><span className="logo-mark" aria-hidden="true">✦</span><div><strong>FYC</strong><small>For Your Community</small></div></a>;
@@ -33,12 +34,64 @@ function Icon({ name }: { name: string }) {
 function BottomNav({ current, t }: { current: string; t: (bn: string, en: string) => string }) {
   const items = [
     { id: 'home', label: t('হোম', 'Home'), icon: 'home' },
-    { id: 'results', label: t('ফলাফল', 'Results'), icon: 'results' },
-    { id: 'seatplan', label: t('রেজিস্ট্রেশন', 'Registration'), icon: 'exams' },
+    { id: 'exams', label: t('পরীক্ষা', 'Exams'), icon: 'exams' },
+    { id: 'seatplan', label: t('রেজিস্ট্রেশন', 'Registration'), icon: 'results' },
     { id: 'gallery', label: t('গ্যালারি', 'Gallery'), icon: 'gallery' },
   ];
   const isGallery = current === 'gallery' || current === 'about' || current === 'community';
   return <nav className="mobile-dock no-print" aria-label="মোবাইল নেভিগেশন">{items.map(item => <a key={item.id} href={`#${item.id}`} className={current === item.id || (item.id === 'gallery' && isGallery) ? 'active' : ''} aria-current={current === item.id ? 'page' : undefined}><span className="dock-icon"><Icon name={item.icon}/></span><span>{item.label}</span></a>)}</nav>;
+}
+/** Elements that gently fade and slide up as they enter the viewport. Never hides content if JS or motion is off. */
+const REVEAL_SELECTOR = ['.page-head', '.section-head', '.card', '.feature-tile', '.exam-card', '.event', '.dash-stat', '.gallery figure', '.stats > div', '.grid > *', '.list > li', '.about-grid > *', '.perks > *', '.steps', '.details > *', '.hero-copy', '.hero-visual'].join(',');
+function useScrollReveal(page: string, param: string) {
+  useEffect(() => {
+    const root = document.getElementById('main');
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!root || reduce || typeof IntersectionObserver === 'undefined') return;
+    const html = document.documentElement;
+    let observer: IntersectionObserver;
+    try {
+      observer = new IntersectionObserver(entries => entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('rv-in');
+        observer.unobserve(entry.target);
+      }), { threshold: 0.06, rootMargin: '0px 0px -6% 0px' });
+    } catch { return; }
+    html.classList.add('rv-ready');
+    const seen = new WeakSet<Element>();
+    let frame = 0;
+    const scan = () => {
+      root.querySelectorAll<HTMLElement>(REVEAL_SELECTOR).forEach((el, index) => {
+        if (seen.has(el) || el.closest('.quiz-bar') || el.closest('.mobile-dock')) return;
+        seen.add(el);
+        const rect = el.getBoundingClientRect();
+        const step = Math.min(5, Math.max(0, Math.round(rect.top / 160)));
+        el.style.setProperty('--rv-delay', `${step * 55}ms`);
+        el.classList.add('rv');
+        observer.observe(el);
+        void index;
+      });
+    };
+    scan();
+    const mutations = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(scan); });
+    mutations.observe(root, { childList: true, subtree: true });
+    // Safety net: anything already on screen is shown even if the observer never fires.
+    const failsafe = window.setTimeout(() => {
+      root.querySelectorAll<HTMLElement>('.rv:not(.rv-in)').forEach(el => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight && rect.bottom > 0) el.classList.add('rv-in');
+      });
+    }, 1500);
+    const showAll = () => root.querySelectorAll<HTMLElement>('.rv').forEach(el => el.classList.add('rv-in'));
+    window.addEventListener('beforeprint', showAll);
+    return () => {
+      mutations.disconnect();
+      observer.disconnect();
+      window.clearTimeout(failsafe);
+      cancelAnimationFrame(frame);
+      window.removeEventListener('beforeprint', showAll);
+    };
+  }, [page, param]);
 }
 function App() {
   const { t, l, lang, setLang } = useApp(); const { page, param } = useRoute(); const [menu, setMenu] = useState(false);
@@ -48,16 +101,8 @@ function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const nodes = document.querySelectorAll<HTMLElement>('.section, .spotlight, .feature-tile, .exam-card, .event');
-    const observer = new IntersectionObserver(entries => entries.forEach(entry => {
-      if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); }
-    }), { threshold: 0.08, rootMargin: '0px 0px -28px 0px' });
-    nodes.forEach(node => { node.classList.add('scroll-reveal'); observer.observe(node); });
-    return () => observer.disconnect();
-  }, [page, param]);
-  const nav: [string, string][] = [['home', t('হোম', 'Home')], ['exams', t('পরীক্ষা', 'Exams')], ['mock', t('মক টেস্ট', 'Mock Test')], ['seatplan', t('রেজিস্ট্রেশন', 'Registration')], ['events', t('ইভেন্ট', 'Events')], ['gallery', t('গ্যালারি', 'Gallery')]];
+  useScrollReveal(page, param);
+  const nav: [string, string][] = [['home', t('হোম', 'Home')], ['results', t('ফলাফল', 'Results')], ['mock', t('মক টেস্ট', 'Mock Test')], ['seatplan', t('রেজিস্ট্রেশন', 'Registration')], ['events', t('ইভেন্ট', 'Events')], ['gallery', t('গ্যালারি', 'Gallery')]];
   const isGallery = page === 'gallery' || page === 'about' || page === 'community';
   const current = page === 'exam' ? 'exams' : page === 'about' || page === 'community' ? 'gallery' : page;
   return <>

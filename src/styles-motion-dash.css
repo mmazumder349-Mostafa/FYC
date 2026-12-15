@@ -1,0 +1,133 @@
+
+/* ==========================================================================
+   Scroll reveal — gentle fade + rise as sections enter the viewport.
+   The hidden state only applies when JS marks the page as ready (html.rv-ready),
+   so content is never left invisible if the script or motion is off.
+   ========================================================================== */
+@media (prefers-reduced-motion: no-preference) {
+  html.rv-ready .rv {
+    opacity: 0;
+    transform: translateY(22px);
+    transition: opacity .62s ease, transform .62s cubic-bezier(.2, .7, .2, 1);
+    transition-delay: var(--rv-delay, 0ms);
+    animation: none !important;
+    will-change: opacity, transform;
+  }
+  html.rv-ready .rv.rv-in { opacity: 1; transform: none; will-change: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.rv-ready .rv { opacity: 1 !important; transform: none !important; transition: none !important; }
+}
+@media print {
+  html.rv-ready .rv { opacity: 1 !important; transform: none !important; }
+}
+
+/* ==========================================================================
+   Dashboard polish — admin, staff and student dashboards.
+   ========================================================================== */
+.dash-head-row { margin-top: 12px; width: 100%; }
+.dash-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dash-stat { position: relative; overflow: hidden; }
+.dash-stat::after {
+  content: "";
+  position: absolute;
+  right: -28px;
+  bottom: -46px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(120, 103, 245, .26), transparent 70%);
+  pointer-events: none;
+}
+.dash-stat .stat-sub { font-style: normal; font-size: .74rem; color: #93a0ba; line-height: 1.45; }
+
+.dash-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.dash-chart-card, .dash-quick { display: flex; flex-direction: column; gap: 14px; }
+.dash-bars { display: flex; flex-direction: column; gap: 10px; }
+.dash-bar-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 28px;
+  gap: 10px;
+  align-items: center;
+  font-size: .84rem;
+  color: #c4cdea;
+}
+.dash-bar-track { height: 10px; border-radius: 999px; background: #16203c; overflow: hidden; }
+.dash-bar-track i {
+  display: block;
+  height: 100%;
+  min-width: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5f4bdb, #b09bff);
+  transition: width .5s ease;
+}
+.dash-bar-row b { text-align: right; color: #cfd7ff; font-variant-numeric: tabular-nums; }
+
+.quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.quick-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #101a33;
+  color: #dbe1f5;
+  font: 700 .82rem var(--body);
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+.quick-tile span { font-size: 1.05rem; }
+.quick-tile:hover { border-color: #4a5a82; background: #15213f; transform: translateY(-1px); }
+.quick-tile.on { border-color: #7b69f4; background: #211c4d; color: #fff; }
+
+.dash-tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.dash-tabs button span { font-size: .95rem; }
+
+.login-intro { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.login-intro h2 { font-size: 1.2rem; margin: 0; }
+.login-intro p { margin: 2px 0 0; }
+.login-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #7867f5, #b6a2ff);
+  color: #fff;
+  font-size: 1.4rem;
+}
+.login-note { margin: 0; text-align: center; }
+
+/* student dashboard status summary */
+.dash-stats.student-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.student-stats .dash-stat { padding: 13px 15px; }
+.status-summary { display: flex; flex-direction: column; gap: 8px; }
+.status-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: #16203c; }
+.status-bar i { display: block; height: 100%; transition: width .5s ease; }
+.status-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: .8rem; }
+.status-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.status-legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.seg-ok { background: #3ecf99; }
+.seg-wait { background: #b9a3ff; }
+.seg-off { background: #ff7f91; }
+
+@media (max-width: 860px) {
+  .dash-overview { grid-template-columns: 1fr; }
+  .dash-stats { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 460px) {
+  .quick-grid { grid-template-columns: 1fr; }
+  .dash-bar-row { grid-template-columns: 70px minmax(0, 1fr) 24px; }
+  .dash-stats.student-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .student-stats .dash-stat { padding: 10px 11px; }
+  .student-stats .dash-stat b { font-size: 1.2rem; }
+  .login-intro { align-items: flex-start; }
+}
